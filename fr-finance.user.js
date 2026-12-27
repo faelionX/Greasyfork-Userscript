@@ -78,6 +78,7 @@
     return new Promise((resolve, reject) => {
       const headers = { Accept: "application/json" };
       if (body !== null) headers["Content-Type"] = "application/json";
+      headers["X-FR-Client"] = "torn-userscript-v1";
       if (token) headers.Authorization = "Bearer " + token;
       GM_xmlhttpRequest({
         method, url: API_BASE + path, headers,
