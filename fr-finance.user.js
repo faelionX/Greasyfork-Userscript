@@ -405,7 +405,7 @@
         <div id="fr-finance-status" class="fr-state">Checking connection…</div>
         <div id="fr-finance-pair"></div>
         <div id="fr-finance-key-box" hidden>
-          <p class="fr-muted" style="margin:0 0 8px">Enter the dedicated Torn Custom API key created for FR Finance. It is sent securely to FR for validation and encrypted server-side; it is never saved in userscript storage.</p>
+          <p class="fr-muted" style="margin:0 0 8px">First select your financial log categories in the FR Finance dashboard, then enter the matching dedicated Torn Custom API key. FR validates it and stores it encrypted; the script never saves the key.</p>
           <input id="fr-finance-api-key" class="fr-input" type="password" autocomplete="off" spellcheck="false" placeholder="Torn Custom API key">
         </div>
         <button id="fr-finance-action" class="fr-btn" type="button" style="width:100%;margin-top:10px">Checking…</button>
