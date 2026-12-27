@@ -2,8 +2,8 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      0.5.0
-// @history      0.5.0 - Added floating launcher, compact verified ledger view and direct key registration after secure device linking.
+// @version      0.6.0
+// @history      0.6.0 - Smaller glossy FR launcher, automatic dashboard-session linking, and overview/transactions/inventory/assets tabs.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
 // @updateURL    https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
@@ -27,13 +27,13 @@
   const POSITION_KEY = "frFinanceLauncherPosition";
   const DEVICE_NAME = "Torn browser userscript";
   const DASHBOARD_URL = "https://fr-bot-86a.pages.dev/";
-  let panel, launcher, statusNode, actionNode, pairNode;
+  let panel, launcher, statusNode, actionNode, financeData = null;
   let busy = false;
   let drag = null;
 
   const style = document.createElement("style");
   style.textContent = `
-    #fr-finance-launcher{position:fixed;right:18px;bottom:18px;z-index:2147483000;width:58px;height:58px;border:1px solid #8060b6;border-radius:50%;background:linear-gradient(145deg,#8b5bd0,#512b83);color:#fff;display:grid;place-items:center;padding:0;font:800 15px/1 system-ui,sans-serif;letter-spacing:-.08em;box-shadow:0 8px 28px #0009,0 0 0 3px #8b5bd022;cursor:grab;touch-action:none;user-select:none}
+    #fr-finance-launcher{position:fixed;right:18px;bottom:18px;z-index:2147483000;width:46px;height:46px;border:1px solid #8e62d2;border-radius:50%;background:radial-gradient(circle at 32% 20%,#36303f 0%,#17131d 42%,#050506 78%);color:#d8b8ff;display:grid;place-items:center;padding:0;font:900 14px/1 system-ui,sans-serif;letter-spacing:-.09em;text-shadow:0 0 7px #c18cff,0 1px 0 #fff8;box-shadow:inset 0 2px 5px #ffffff30,inset 0 -5px 9px #000,0 5px 18px #000b,0 0 0 2px #8c5bd044;cursor:grab;touch-action:none;user-select:none}
     #fr-finance-launcher:active{cursor:grabbing;transform:scale(.96)}
     #fr-finance-panel{position:fixed;right:18px;bottom:88px;z-index:2147483000;width:min(365px,calc(100vw - 24px));max-height:min(610px,calc(100vh - 110px));overflow:auto;background:#111016;color:#f4f0fa;border:1px solid #40354d;border-radius:16px;box-shadow:0 18px 60px #000c;font:12px/1.5 system-ui,sans-serif;display:none}
     #fr-finance-panel *{box-sizing:border-box}
@@ -70,7 +70,7 @@
     #fr-finance-panel .fr-note{font-size:10px;line-height:1.45;margin-top:9px}
     #fr-finance-panel .fr-version{font-size:10px;color:#9e96a8;margin-top:12px;text-align:center}
     #fr-finance-panel a{color:#d5c0f4}
-    @media(max-width:480px){#fr-finance-launcher{width:54px;height:54px}#fr-finance-panel{right:10px;bottom:76px;width:calc(100vw - 20px);max-height:calc(100vh - 92px)}#fr-finance-panel .fr-tx-title{max-width:185px}}
+    @media(max-width:480px){#fr-finance-launcher{width:44px;height:44px}#fr-finance-panel{right:10px;bottom:76px;width:calc(100vw - 20px);max-height:calc(100vh - 92px)}#fr-finance-panel .fr-tx-title{max-width:185px}}
   `;
   document.head.appendChild(style);
 
@@ -82,6 +82,7 @@
       GM_xmlhttpRequest({
         method, url: API_BASE + path, headers,
         data: body === null ? undefined : JSON.stringify(body),
+        withCredentials: true,
         timeout: 25000,
         onload: response => {
           let data = {};
@@ -114,78 +115,99 @@
     return null;
   }
 
-  function renderSummary(data) {
+  function renderSummary(data, activeTab = "overview") {
+    financeData = data;
     const host = panel.querySelector("#fr-finance-content");
     host.replaceChildren();
-    const overview = data.overview || {};
-    const metrics = [
-      ["Income", firstNumber(overview, ["income", "total_income", "income_total"])],
-      ["Expenses", firstNumber(overview, ["expenses", "total_expenses", "expense_total"])],
-      ["Net cash flow", firstNumber(overview, ["net", "net_cash_flow", "profit", "net_profit"])],
-      ["Verified entries", firstNumber(overview, ["entry_count", "entries", "transaction_count"])]
-    ];
-    const grid = document.createElement("div");
-    grid.className = "fr-grid";
-    for (const [label, value] of metrics) {
-      const card = document.createElement("div");
-      card.className = "fr-metric";
-      const small = document.createElement("small");
-      small.textContent = label;
-      const strong = document.createElement("strong");
-      strong.textContent = value === null ? "—" : label === "Verified entries" ? Math.round(value).toLocaleString() : money(value);
-      card.append(small, strong);
-      grid.append(card);
+    const tabs = document.createElement("div");
+    tabs.className = "fr-tabs";
+    tabs.style.cssText = "display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:12px 0";
+    for (const [key,label] of [["overview","Overview"],["transactions","Transactions"],["inventory","Inventory"],["assets","Assets"]]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.className = "fr-btn " + (activeTab === key ? "" : "fr-secondary");
+      button.style.cssText = "padding:8px 3px;min-height:34px;font-size:10px";
+      button.addEventListener("click", () => renderSummary(financeData, key));
+      tabs.append(button);
     }
-    host.append(grid);
-
+    host.append(tabs);
     const section = document.createElement("div");
-    section.className = "fr-section";
-    const heading = document.createElement("b");
-    heading.textContent = "Recent transactions";
-    const refresh = document.createElement("button");
-    refresh.className = "fr-btn fr-secondary";
-    refresh.type = "button";
-    refresh.textContent = "Refresh";
-    refresh.addEventListener("click", loadSummary);
-    section.append(heading, refresh);
-    host.append(section);
-
-    const list = document.createElement("div");
-    list.className = "fr-list";
-    const rows = Array.isArray(data.transactions) ? data.transactions : [];
-    if (!rows.length) {
-      const empty = document.createElement("div");
-      empty.className = "fr-muted";
-      empty.textContent = "No verified ledger entries yet. Raw Torn records are not counted as income or expenses.";
-      list.append(empty);
+    section.className = "fr-list";
+    const addCard = (label,value,sub="") => {
+      const card=document.createElement("div");card.className="fr-metric";
+      const small=document.createElement("small");small.textContent=label;
+      const strong=document.createElement("strong");strong.textContent=value;
+      card.append(small,strong);
+      if(sub){const note=document.createElement("small");note.textContent=sub;card.append(note);}
+      section.append(card);
+    };
+    if (activeTab === "overview") {
+      const overview=data.overview||{};
+      const grid=document.createElement("div");grid.className="fr-grid";
+      const metrics=[
+        ["Income",firstNumber(overview,["income","total_income","income_total"])],
+        ["Expenses",firstNumber(overview,["expenses","total_expenses","expense_total"])],
+        ["Net cash flow",firstNumber(overview,["net_cash_flow","net","profit"])],
+        ["Realized profit",firstNumber(overview,["realized_profit","net_profit"])],
+        ["Verified entries",firstNumber(overview,["entry_count","entries","transaction_count"])],
+        ["Needs review",firstNumber(overview,["review_count"])]
+      ];
+      for(const [label,value] of metrics){
+        const card=document.createElement("div");card.className="fr-metric";
+        const small=document.createElement("small");small.textContent=label;
+        const strong=document.createElement("strong");strong.textContent=value===null?"—":label==="Verified entries"||label==="Needs review"?Math.round(value).toLocaleString():money(value);
+        card.append(small,strong);grid.append(card);
+      }
+      section.append(grid);
+      const note=document.createElement("div");note.className="fr-muted fr-note";
+      note.textContent=data.message||"Only verified ledger entries are included. Unclassified raw Torn records are excluded.";
+      section.append(note);
+    } else if (activeTab === "transactions") {
+      const rows=Array.isArray(data.transactions)?data.transactions:[];
+      if(!rows.length){section.textContent="No verified transactions yet. Unclassified activity is not included."; }
+      for(const row of rows){
+        const item=document.createElement("div");item.className="fr-tx";
+        const main=document.createElement("div");main.className="fr-tx-main";
+        const title=document.createElement("span");title.className="fr-tx-title";title.textContent=row.description||row.category||"Transaction";
+        const sub=document.createElement("span");sub.className="fr-tx-sub";
+        const stamp=Number(row.source_timestamp||row.timestamp||0);
+        sub.textContent=(row.category||row.entry_type||"Finance")+(stamp?" · "+new Date(stamp*1000).toLocaleDateString():"");
+        main.append(title,sub);
+        const amount=document.createElement("span");const value=Number(row.amount||0);
+        amount.className="fr-tx-amount "+(value>=0?"fr-positive":"fr-negative");
+        amount.textContent=(value>0?"+":"")+money(value);
+        item.append(main,amount);section.append(item);
+      }
+    } else if (activeTab === "inventory") {
+      const rows=Array.isArray(data.inventory)?data.inventory:[];
+      if(!rows.length)section.textContent="No verified inventory lots yet. Purchases and sales must be classified before stock is shown.";
+      for(const row of rows){
+        const item=document.createElement("div");item.className="fr-tx";
+        const main=document.createElement("div");main.className="fr-tx-main";
+        const title=document.createElement("span");title.className="fr-tx-title";title.textContent=row.item_name||"Item";
+        const sub=document.createElement("span");sub.className="fr-tx-sub";sub.textContent="FIFO cost basis";
+        main.append(title,sub);
+        const value=document.createElement("span");value.className="fr-tx-amount";value.textContent=Number(row.quantity||0).toLocaleString()+" · "+money(row.cost_basis);
+        item.append(main,value);section.append(item);
+      }
     } else {
-      for (const row of rows.slice(0, 8)) {
-        const item = document.createElement("div");
-        item.className = "fr-tx";
-        const main = document.createElement("div");
-        main.className = "fr-tx-main";
-        const title = document.createElement("span");
-        title.className = "fr-tx-title";
-        title.textContent = row.description || row.title || row.category || "Transaction";
-        const sub = document.createElement("span");
-        sub.className = "fr-tx-sub";
-        const stamp = Number(row.source_timestamp || row.occurred_at || row.timestamp || 0);
-        sub.textContent = (row.category || row.account || "Finance") + (stamp ? " · " + new Date(stamp * 1000).toLocaleDateString() : "");
-        main.append(title, sub);
-        const amount = document.createElement("span");
-        const numeric = Number(row.amount || row.signed_amount || 0);
-        amount.className = "fr-tx-amount " + (numeric >= 0 ? "fr-positive" : "fr-negative");
-        amount.textContent = (numeric > 0 ? "+" : "") + money(numeric);
-        item.append(main, amount);
-        list.append(item);
+      const rows=Array.isArray(data.assets)?data.assets:[];
+      if(!rows.length)section.textContent="No verified asset movements recorded yet.";
+      for(const row of rows){
+        const item=document.createElement("div");item.className="fr-tx";
+        const main=document.createElement("div");main.className="fr-tx-main";
+        const title=document.createElement("span");title.className="fr-tx-title";title.textContent=(row.category||"Asset")+" · "+(row.account||"account");
+        const sub=document.createElement("span");sub.className="fr-tx-sub";sub.textContent=Number(row.entry_count||0).toLocaleString()+" entries";
+        main.append(title,sub);
+        const value=document.createElement("span");value.className="fr-tx-amount";value.textContent=money(row.net_recorded_movement||0);
+        item.append(main,value);section.append(item);
       }
     }
-    host.append(list);
-
-    const note = document.createElement("div");
-    note.className = "fr-muted fr-note";
-    note.textContent = data.message || "Only verified ledger entries are shown here.";
-    host.append(note);
+    host.append(section);
+    const foot=document.createElement("div");foot.className="fr-foot";
+    const refresh=document.createElement("button");refresh.className="fr-btn fr-secondary";refresh.type="button";refresh.textContent="Refresh";refresh.addEventListener("click",loadSummary);
+    foot.append(refresh);host.append(foot);
   }
 
   async function loadSummary() {
@@ -206,113 +228,71 @@
     }
   }
 
-  async function checkStatus() {
-    const token = await GM_getValue(TOKEN_KEY, "");
-    const keyBox = panel.querySelector("#fr-finance-key-box");
-    const content = panel.querySelector("#fr-finance-content");
-    if (!token) {
-      setStatus("Link this browser to your FR dashboard once to establish your account.");
-      pairNode.hidden = false;
-      keyBox.hidden = true;
-      content.hidden = true;
-      actionNode.textContent = "Link with FR dashboard";
-      actionNode.disabled = false;
-      actionNode.onclick = startPairing;
-      return;
-    }
-    try {
-      const data = await request("/api/finance/script/status", "GET", null, token);
-      if (!data.authorized) throw new Error("Device authorization is not active.");
-      pairNode.hidden = true;
-      if (data.key_connected) {
-        keyBox.hidden = true;
-        content.hidden = false;
-        await loadSummary();
-      } else {
-        keyBox.hidden = false;
-        content.hidden = true;
-        setStatus("Browser linked. Add your dedicated Torn Custom API key to register Finance.", "success");
-        actionNode.textContent = "Register API key";
-        actionNode.disabled = false;
-        actionNode.onclick = registerKey;
-      }
-    } catch (error) {
-      await GM_deleteValue(TOKEN_KEY);
-      pairNode.hidden = false;
-      keyBox.hidden = true;
-      content.hidden = true;
-      setStatus(error.message + " Link this browser again.", "error");
-      actionNode.textContent = "Link with FR dashboard";
-      actionNode.disabled = false;
-      actionNode.onclick = startPairing;
-    }
-  }
-
-  function randomDeviceCode() {
-    const bytes = new Uint8Array(32);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
-  }
-
-  async function startPairing() {
+  async function autoAuthorize() {
     if (busy) return;
     busy = true;
     actionNode.disabled = true;
-    actionNode.textContent = "Starting…";
+    actionNode.textContent = "Connecting…";
+    setStatus("Connecting this browser to your signed-in FR dashboard…");
     try {
-      const deviceCode = randomDeviceCode();
-      await GM_setValue("frFinancePendingDeviceCode", deviceCode);
-      const result = await request("/api/finance/script/pair/start", "POST", {
-        device_code: deviceCode, device_name: DEVICE_NAME
-      });
-      pairNode.replaceChildren();
-      const text = document.createElement("div");
-      text.className = "fr-muted";
-      text.textContent = "Open FR Finance on your dashboard and approve this one-time browser link:";
-      const code = document.createElement("div");
-      code.style.cssText = "font:800 22px ui-monospace,monospace;letter-spacing:.14em;text-align:center;padding:13px;margin:10px 0;border:1px dashed #8c70ad;border-radius:10px;background:#0d0b11";
-      code.textContent = result.user_code;
-      const expiry = document.createElement("div");
-      expiry.className = "fr-muted";
-      expiry.textContent = "Expires in 5 minutes. This is only needed for the first link.";
-      pairNode.append(text, code, expiry);
-      setStatus("Waiting for the one-time dashboard approval.");
-      actionNode.textContent = "Waiting for approval…";
-      pollPairing(deviceCode);
+      const result = await request("/api/finance/script/authorize", "POST", { device_name: DEVICE_NAME });
+      if (!result.token) throw new Error("FR did not issue a browser authorization token.");
+      await GM_setValue(TOKEN_KEY, result.token);
+      actionNode.textContent = "Connected";
+      setStatus("Browser linked securely to your FR account.", "success");
+      await checkStatus();
     } catch (error) {
-      setStatus(error.message, "error");
-      actionNode.textContent = "Try linking again";
+      setStatus(/401|unauthorized|login|session/i.test(error.message)
+        ? "Sign in to your FR dashboard in this same browser, then tap Retry connection."
+        : error.message, "error");
+      actionNode.textContent = "Retry connection";
       actionNode.disabled = false;
+      actionNode.onclick = autoAuthorize;
     } finally {
       busy = false;
     }
   }
 
-  async function pollPairing(deviceCode) {
-    try {
-      const result = await request("/api/finance/script/pair/poll", "POST", { device_code: deviceCode });
-      if (result.status === "pending") {
-        setTimeout(() => pollPairing(deviceCode), 5000);
-        return;
-      }
-      if (result.status === "approved" && result.token) {
-        await GM_setValue(TOKEN_KEY, result.token);
-        await GM_deleteValue("frFinancePendingDeviceCode");
-        setStatus("Browser linked successfully.", "success");
-        actionNode.textContent = "Continue";
-        await checkStatus();
-        return;
-      }
-      throw new Error("This link request is no longer valid. Start again.");
-    } catch (error) {
-      if (/wait before polling/i.test(error.message)) {
-        setTimeout(() => pollPairing(deviceCode), 5000);
-        return;
-      }
-      setStatus(error.message, "error");
-      actionNode.textContent = "Link again";
+  async function checkStatus() {
+    if (busy) return;
+    const token = await GM_getValue(TOKEN_KEY, "");
+    const keyBox = panel.querySelector("#fr-finance-key-box");
+    const content = panel.querySelector("#fr-finance-content");
+    if (!token) {
+      keyBox.hidden = true;
+      content.hidden = true;
+      actionNode.textContent = "Connect";
       actionNode.disabled = false;
-      actionNode.onclick = startPairing;
+      actionNode.onclick = autoAuthorize;
+      setStatus("Ready to connect. Sign in to your FR dashboard in this browser.");
+      return;
+    }
+    try {
+      const data = await request("/api/finance/script/status", "GET", null, token);
+      if (!data.authorized) throw new Error("Browser authorization is not active.");
+      if (data.key_connected) {
+        keyBox.hidden = true;
+        content.hidden = false;
+        actionNode.hidden = true;
+        await loadSummary();
+      } else {
+        keyBox.hidden = false;
+        content.hidden = true;
+        actionNode.hidden = false;
+        actionNode.textContent = "Register API key";
+        actionNode.disabled = false;
+        actionNode.onclick = registerKey;
+        setStatus("Browser connected. Add your dedicated Torn Custom API key.", "success");
+      }
+    } catch (error) {
+      await GM_deleteValue(TOKEN_KEY);
+      keyBox.hidden = true;
+      content.hidden = true;
+      actionNode.hidden = false;
+      setStatus(error.message + " Sign in to FR and reconnect.", "error");
+      actionNode.textContent = "Retry connection";
+      actionNode.disabled = false;
+      actionNode.onclick = autoAuthorize;
     }
   }
 
@@ -367,8 +347,8 @@
       const dy = event.clientY - drag.startY;
       if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true;
       if (!drag.moved) return;
-      const x = Math.max(6, Math.min(window.innerWidth - 64, drag.x + dx));
-      const y = Math.max(6, Math.min(window.innerHeight - 64, drag.y + dy));
+      const x = Math.max(6, Math.min(window.innerWidth - 52, drag.x + dx));
+      const y = Math.max(6, Math.min(window.innerHeight - 52, drag.y + dy));
       launcher.style.left = x + "px";
       launcher.style.top = y + "px";
       launcher.style.right = "auto";
@@ -402,24 +382,22 @@
     panel.innerHTML = `
       <div class="fr-head"><b>FR Finance</b><button class="fr-close" type="button" aria-label="Close">×</button></div>
       <div class="fr-body">
-        <div id="fr-finance-status" class="fr-state">Checking connection…</div>
-        <div id="fr-finance-pair"></div>
-        <div id="fr-finance-key-box" hidden>
+        <div id="fr-finance-status" class="fr-state">Ready · tap Connect to link this browser.</div>
+          <div id="fr-finance-key-box" hidden>
           <p class="fr-muted" style="margin:0 0 8px">First select your financial log categories in the FR Finance dashboard, then enter the matching dedicated Torn Custom API key. FR validates it and stores it encrypted; the script never saves the key.</p>
           <input id="fr-finance-api-key" class="fr-input" type="password" autocomplete="off" spellcheck="false" placeholder="Torn Custom API key">
         </div>
-        <button id="fr-finance-action" class="fr-btn" type="button" style="width:100%;margin-top:10px">Checking…</button>
+        <button id="fr-finance-action" class="fr-btn" type="button" style="width:100%;margin-top:10px">Connect</button>
         <div id="fr-finance-content" hidden></div>
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 0.5.0 · Drag the round FR button anywhere</div>
+        <div class="fr-version">FR Financial Manager · 0.6.0 · Drag the round FR button anywhere</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
-    pairNode = panel.querySelector("#fr-finance-pair");
     panel.querySelector(".fr-close").addEventListener("click", () => panel.classList.remove("open"));
-    actionNode.onclick = startPairing;
+    actionNode.onclick = autoAuthorize;
     document.body.append(launcher, panel);
     attachDragging();
     restoreLauncherPosition();
