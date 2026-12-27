@@ -254,7 +254,6 @@
   }
 
   async function checkStatus() {
-    if (busy) return;
     const token = await GM_getValue(TOKEN_KEY, "");
     const keyBox = panel.querySelector("#fr-finance-key-box");
     const content = panel.querySelector("#fr-finance-content");
@@ -403,6 +402,12 @@
     restoreLauncherPosition();
   }
 
+  async function initialize() {
+    const existingToken = await GM_getValue(TOKEN_KEY, "");
+    if (existingToken) await checkStatus();
+    else await autoAuthorize();
+  }
+
   buildPanel();
-  autoAuthorize();
+  initialize();
 })();
