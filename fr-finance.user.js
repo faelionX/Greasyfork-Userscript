@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         FR Financial Manager
-// @namespace    https://github.com/faelionX/Greasyfork-Userscript
+// @namespace    https://github.com/faelionX/FR
 // @version      0.3.0
-// @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
-// @updateURL    https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
+// @downloadURL  https://raw.githubusercontent.com/faelionX/FR/main/cloudflare-site/financial-manager.user.js
+// @updateURL    https://raw.githubusercontent.com/faelionX/FR/main/cloudflare-site/financial-manager.user.js
 // @description  Secure companion panel for the FR Financial Manager dashboard.
 // @match        https://www.torn.com/*
 // @match        https://torn.com/*
