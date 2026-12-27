@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         FR Financial Manager
 // @namespace    https://github.com/faelionX/Greasyfork-Userscript
-// @version      0.3.0
+// @version      0.4.0
+// @history      0.4.0 - Added dashboard release information and version checks.
+// @history      0.3.0 - Added recent imported activity and secure dashboard pairing.
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
 // @updateURL    https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
 // @description  Secure companion panel for the FR Financial Manager dashboard.
@@ -62,6 +64,9 @@
     #fr-finance-panel .fr-activity-item b{display:block;font-size:11px;color:#eee}
     #fr-finance-panel .fr-activity-item small{display:block;color:#999;font-size:10px;margin-top:3px}
     #fr-finance-panel .fr-activity-notice{font-size:10px;color:#999;line-height:1.5;margin-top:8px}
+    #fr-finance-panel .fr-version{font-size:10px;color:#999;padding:9px 11px;border:1px solid #303030;border-radius:7px;background:#151515;margin:10px 0}
+    #fr-finance-panel .fr-version b{color:#eee}
+    #fr-finance-panel .fr-version a{display:inline-block;margin-top:4px;font-weight:700}
     @media(max-width:480px){#fr-finance-launcher{right:10px;bottom:10px}#fr-finance-panel{right:10px;bottom:58px;width:calc(100vw - 20px)}}
   `;
   document.head.appendChild(style);
@@ -322,6 +327,7 @@
       <div class="fr-body">
         <div class="fr-muted">Your Torn financial records are managed by your FR dashboard. The script uses the dashboard key and does not need you to enter it again. Optional key migration is available only if you are moving from another script.</div>
         <div id="fr-finance-status" class="fr-state">Checking connection…</div>
+        <div class="fr-version">Installed userscript version: <b>0.4.0</b><br><a href="https://greasyfork.org/en/scripts/613231-fr-financial-manager" target="_blank" rel="noopener noreferrer">Check updates on Greasy Fork ↗</a></div>
         <div id="fr-finance-pair-code"></div>
         <button id="fr-finance-action" class="fr-btn" type="button">Pair with FR dashboard</button>
         <div id="fr-finance-activity" class="fr-activity" hidden>
