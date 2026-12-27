@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         FR Financial Manager
-// @namespace    https://github.com/faelionX/Greasyfork-Userscript
-// @version      0.4.0
+// @namespace    FR Finance Manager
+// @author       Faelion
+// @version      0.4.1
+// @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
 // @history      0.4.0 - Added dashboard release information and version checks.
 // @history      0.3.0 - Added recent imported activity and secure dashboard pairing.
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
