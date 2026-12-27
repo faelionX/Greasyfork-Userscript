@@ -404,5 +404,5 @@
   }
 
   buildPanel();
-  checkStatus();
+  autoAuthorize();
 })();
