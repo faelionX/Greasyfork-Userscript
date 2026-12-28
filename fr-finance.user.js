@@ -2,7 +2,8 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      0.6.1
+// @version      0.7.0
+// @history      0.7.0 - Restored explicit one-time dashboard approval and retry-safe device pairing.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
@@ -24,11 +25,14 @@
 
   const API_BASE = "https://fr-dashboard.wispbyte.app";
   const TOKEN_KEY = "frFinanceDeviceToken";
+  const PENDING_DEVICE_CODE_KEY = "frFinancePendingDeviceCode";
+  const PENDING_USER_CODE_KEY = "frFinancePendingUserCode";
   const POSITION_KEY = "frFinanceLauncherPosition";
   const DEVICE_NAME = "Torn browser userscript";
   const DASHBOARD_URL = "https://fr-bot-86a.pages.dev/";
   let panel, launcher, statusNode, actionNode, financeData = null;
   let busy = false;
+  let pairPolling = false;
   let drag = null;
 
   const style = document.createElement("style");
@@ -44,6 +48,10 @@
     #fr-finance-panel .fr-body{padding:14px}
     #fr-finance-panel .fr-muted{color:#a9a2b2}
     #fr-finance-panel .fr-state{padding:10px 11px;border:1px solid #393142;border-radius:9px;background:#1a1621;margin:0 0 12px}
+    #fr-finance-panel .fr-pairing{padding:12px;border:1px solid #5b4772;border-radius:10px;background:#1b1622;margin:0 0 12px;text-align:center}
+    #fr-finance-panel .fr-pairing[hidden]{display:none}
+    #fr-finance-panel .fr-pair-code{display:block;margin:8px 0;font:800 23px/1.3 ui-monospace,monospace;letter-spacing:.16em;color:#e2caff}
+    #fr-finance-panel .fr-pairing a{display:inline-block;margin-top:6px;font-weight:700}
     #fr-finance-panel .fr-error{color:#f09b9b}
     #fr-finance-panel .fr-success{color:#91d8ad}
     #fr-finance-panel .fr-btn{border:1px solid #7555a0;background:#7950ad;color:#fff;border-radius:9px;padding:10px 12px;min-height:39px;font:650 11px system-ui,sans-serif;cursor:pointer}
@@ -83,7 +91,7 @@
       GM_xmlhttpRequest({
         method, url: API_BASE + path, headers,
         data: body === null ? undefined : JSON.stringify(body),
-        withCredentials: true,
+        withCredentials: false,
         timeout: 25000,
         onload: response => {
           let data = {};
@@ -229,26 +237,104 @@
     }
   }
 
-  async function autoAuthorize() {
+  const pause = ms => new Promise(resolve => window.setTimeout(resolve, ms));
+
+  function makeDeviceCode() {
+    const bytes = new Uint8Array(32);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+  }
+
+  function showPairingCode(code) {
+    const box = panel?.querySelector("#fr-finance-pairing");
+    const node = panel?.querySelector("#fr-finance-pair-code");
+    if (node) node.textContent = code || "";
+    if (box) box.hidden = !code;
+  }
+
+  async function pollPairing(deviceCode) {
+    if (pairPolling || !deviceCode) return;
+    pairPolling = true;
+    const deadline = Date.now() + 5 * 60 * 1000;
+    let expired = false;
+    try {
+      while (Date.now() < deadline) {
+        await pause(5000);
+        let result;
+        try {
+          result = await request("/api/finance/script/pair/poll", "POST", { device_code: deviceCode });
+        } catch (error) {
+          if (/expired|invalid|no longer valid/i.test(error.message)) {
+            expired = true;
+            break;
+          }
+          setStatus("Waiting for dashboard approval… " + error.message);
+          continue;
+        }
+        if (result.status === "approved" && result.token) {
+          await GM_setValue(TOKEN_KEY, result.token);
+          await GM_deleteValue(PENDING_DEVICE_CODE_KEY);
+          await GM_deleteValue(PENDING_USER_CODE_KEY);
+          showPairingCode("");
+          setStatus("Device approved. Connecting securely…", "success");
+          actionNode.textContent = "Connecting…";
+          await checkStatus();
+          return;
+        }
+        if (result.status === "pending") {
+          setStatus("Waiting for you to approve this browser in the FR dashboard.");
+          continue;
+        }
+        if (result.status === "complete") {
+          expired = true;
+          break;
+        }
+      }
+    } catch (error) {
+      setStatus(error.message || "Could not complete device pairing.", "error");
+    } finally {
+      pairPolling = false;
+    }
+    if (expired || Date.now() >= deadline) {
+      await GM_deleteValue(PENDING_DEVICE_CODE_KEY);
+      await GM_deleteValue(PENDING_USER_CODE_KEY);
+      showPairingCode("");
+      setStatus("This one-time code expired. Create a new code and approve it in the FR dashboard.", "error");
+      actionNode.textContent = "Create new code";
+      actionNode.disabled = false;
+      actionNode.onclick = startOrResumePairing;
+    }
+  }
+
+  async function startOrResumePairing() {
     if (busy) return;
     busy = true;
     actionNode.disabled = true;
-    actionNode.textContent = "Connecting…";
-    setStatus("Connecting this browser to your signed-in FR dashboard…");
+    actionNode.textContent = "Preparing secure link…";
     try {
-      const result = await request("/api/finance/script/authorize", "POST", { device_name: DEVICE_NAME });
-      if (!result.token) throw new Error("FR did not issue a browser authorization token.");
-      await GM_setValue(TOKEN_KEY, result.token);
-      actionNode.textContent = "Connected";
-      setStatus("Browser linked securely to your FR account.", "success");
-      await checkStatus();
+      let deviceCode = await GM_getValue(PENDING_DEVICE_CODE_KEY, "");
+      let userCode = await GM_getValue(PENDING_USER_CODE_KEY, "");
+      if (!deviceCode || !userCode) {
+        deviceCode = makeDeviceCode();
+        await GM_setValue(PENDING_DEVICE_CODE_KEY, deviceCode);
+        const started = await request("/api/finance/script/pair/start", "POST", {
+          device_code: deviceCode,
+          device_name: DEVICE_NAME
+        });
+        if (!started.user_code) throw new Error("FR did not create a pairing code. Please retry.");
+        userCode = started.user_code;
+        await GM_setValue(PENDING_USER_CODE_KEY, userCode);
+      }
+      showPairingCode(userCode);
+      setStatus("Enter this one-time code in Financial Manager → Settings → Userscript devices. It expires in 5 minutes.");
+      actionNode.textContent = "Waiting for approval…";
+      actionNode.disabled = true;
+      void pollPairing(deviceCode);
     } catch (error) {
-      setStatus(/401|unauthorized|login|session/i.test(error.message)
-        ? "Sign in to your FR dashboard in this same browser, then tap Retry connection."
-        : error.message, "error");
-      actionNode.textContent = "Retry connection";
+      setStatus(error.message, "error");
+      actionNode.textContent = "Retry pairing";
       actionNode.disabled = false;
-      actionNode.onclick = autoAuthorize;
+      actionNode.onclick = startOrResumePairing;
     } finally {
       busy = false;
     }
@@ -261,15 +347,29 @@
     if (!token) {
       keyBox.hidden = true;
       content.hidden = true;
-      actionNode.textContent = "Connect";
-      actionNode.disabled = false;
-      actionNode.onclick = autoAuthorize;
-      setStatus("Ready to connect. Sign in to your FR dashboard in this browser.");
+      actionNode.hidden = false;
+      const pendingDeviceCode = await GM_getValue(PENDING_DEVICE_CODE_KEY, "");
+      const pendingUserCode = await GM_getValue(PENDING_USER_CODE_KEY, "");
+      if (pendingDeviceCode && pendingUserCode) {
+        showPairingCode(pendingUserCode);
+        actionNode.textContent = "Waiting for approval…";
+        actionNode.disabled = true;
+        actionNode.onclick = startOrResumePairing;
+        setStatus("Approve this browser in Financial Manager → Settings → Userscript devices.");
+        void pollPairing(pendingDeviceCode);
+      } else {
+        showPairingCode("");
+        actionNode.textContent = "Create pairing code";
+        actionNode.disabled = false;
+        actionNode.onclick = startOrResumePairing;
+        void startOrResumePairing();
+      }
       return;
     }
     try {
       const data = await request("/api/finance/script/status", "GET", null, token);
       if (!data.authorized) throw new Error("Browser authorization is not active.");
+      showPairingCode("");
       if (data.key_connected) {
         keyBox.hidden = true;
         content.hidden = false;
@@ -282,17 +382,20 @@
         actionNode.textContent = "Register API key";
         actionNode.disabled = false;
         actionNode.onclick = registerKey;
-        setStatus("Browser connected. Add your dedicated Torn Custom API key.", "success");
+        setStatus("Browser approved. Add your dedicated Torn Custom API key.", "success");
       }
     } catch (error) {
       await GM_deleteValue(TOKEN_KEY);
+      await GM_deleteValue(PENDING_DEVICE_CODE_KEY);
+      await GM_deleteValue(PENDING_USER_CODE_KEY);
       keyBox.hidden = true;
       content.hidden = true;
       actionNode.hidden = false;
-      setStatus(error.message + " Sign in to FR and reconnect.", "error");
-      actionNode.textContent = "Retry connection";
+      showPairingCode("");
+      setStatus(error.message + " Create a new one-time code and approve this browser again.", "error");
+      actionNode.textContent = "Create new code";
       actionNode.disabled = false;
-      actionNode.onclick = autoAuthorize;
+      actionNode.onclick = startOrResumePairing;
     }
   }
 
@@ -382,7 +485,8 @@
     panel.innerHTML = `
       <div class="fr-head"><b>FR Finance</b><button class="fr-close" type="button" aria-label="Close">×</button></div>
       <div class="fr-body">
-        <div id="fr-finance-status" class="fr-state">Ready · tap Connect to link this browser.</div>
+        <div id="fr-finance-status" class="fr-state">Preparing a secure one-time device link…</div>
+        <div id="fr-finance-pairing" class="fr-pairing" hidden><b>Approve this browser</b><p class="fr-muted" style="margin:5px 0">Enter this one-time code in your signed-in FR dashboard.</p><strong id="fr-finance-pair-code" class="fr-pair-code"></strong><a href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Open FR dashboard to approve ↗</a></div>
           <div id="fr-finance-key-box" hidden>
           <p class="fr-muted" style="margin:0 0 8px">First select your financial log categories in the FR Finance dashboard, then enter the matching dedicated Torn Custom API key. FR validates it and stores it encrypted; the script never saves the key.</p>
           <input id="fr-finance-api-key" class="fr-input" type="password" autocomplete="off" spellcheck="false" placeholder="Torn Custom API key">
@@ -392,12 +496,12 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 0.6.1 · Drag the round FR button anywhere</div>
+        <div class="fr-version">FR Financial Manager · 0.7.0 · Drag the round FR button anywhere</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
     panel.querySelector(".fr-close").addEventListener("click", () => panel.classList.remove("open"));
-    actionNode.onclick = autoAuthorize;
+    actionNode.onclick = startOrResumePairing;
     document.body.append(launcher, panel);
     attachDragging();
     restoreLauncherPosition();
@@ -406,7 +510,7 @@
   async function initialize() {
     const existingToken = await GM_getValue(TOKEN_KEY, "");
     if (existingToken) await checkStatus();
-    else await autoAuthorize();
+    else await startOrResumePairing();
   }
 
   buildPanel();
