@@ -2,8 +2,8 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      3.0.0
-// @history      3.0.0 - Restored existing dashboard-session connection; removed one-time browser pairing approval.
+// @version      3.0.1
+// @history      3.0.1 - Connect through the standalone Torn-authenticated FR Finance dashboard; no Discord login required.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
@@ -16,18 +16,18 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
-// @connect      fr-dashboard.wispbyte.app
+// @connect      fr-bot-86a.pages.dev
 // @noframes
 // ==/UserScript==
 
 (() => {
   "use strict";
 
-  const API_BASE = "https://fr-dashboard.wispbyte.app";
+  const API_BASE = "https://fr-bot-86a.pages.dev";
   const TOKEN_KEY = "frFinanceDeviceToken";
   const POSITION_KEY = "frFinanceLauncherPosition";
   const DEVICE_NAME = "Torn browser userscript";
-  const DASHBOARD_URL = "https://fr-bot-86a.pages.dev/";
+  const DASHBOARD_URL = "https://fr-bot-86a.pages.dev/finance.html";
   let panel, launcher, statusNode, actionNode, financeData = null;
   let busy = false;
   let drag = null;
@@ -235,17 +235,17 @@
     busy = true;
     actionNode.disabled = true;
     actionNode.textContent = "Connecting…";
-    setStatus("Connecting this browser to your signed-in FR dashboard…");
+    setStatus("Connecting this browser to your signed-in FR Finance dashboard…");
     try {
       const result = await request("/api/finance/script/authorize", "POST", { device_name: DEVICE_NAME });
       if (!result.token) throw new Error("FR did not issue a browser authorization token.");
       await GM_setValue(TOKEN_KEY, result.token);
       actionNode.textContent = "Connected";
-      setStatus("Browser linked securely to your FR account.", "success");
+      setStatus("Browser linked securely to your FR Finance account.", "success");
       await checkStatus();
     } catch (error) {
       setStatus(/401|unauthorized|login|session/i.test(error.message)
-        ? "Sign in to your FR dashboard in this same browser, then tap Retry connection."
+        ? "Sign in to FR Finance in this same browser, then tap Retry connection."
         : error.message, "error");
       actionNode.textContent = "Retry connection";
       actionNode.disabled = false;
