@@ -265,7 +265,7 @@
       actionNode.textContent = "Connect";
       actionNode.disabled = false;
       actionNode.onclick = autoAuthorize;
-      setStatus("Ready to connect. Sign in to your FR dashboard in this browser.");
+      setStatus("Ready to connect. Sign in to FR Finance in this browser.");
       return;
     }
     try {
@@ -385,7 +385,7 @@
       <div class="fr-body">
         <div id="fr-finance-status" class="fr-state">Ready · tap Connect to link this browser.</div>
           <div id="fr-finance-key-box" hidden>
-          <p class="fr-muted" style="margin:0 0 8px">First select your financial log categories in the FR Finance dashboard, then enter the matching dedicated Torn Custom API key. FR validates it and stores it encrypted; the script never saves the key.</p>
+          <p class="fr-muted" style="margin:0 0 8px">Open FR Finance and sign in with a dedicated Torn Custom API key. Choose the financial log categories when creating the key in Torn; FR validates it and stores it encrypted. The userscript never saves your API key.</p>
           <input id="fr-finance-api-key" class="fr-input" type="password" autocomplete="off" spellcheck="false" placeholder="Torn Custom API key">
         </div>
         <button id="fr-finance-action" class="fr-btn" type="button" style="width:100%;margin-top:10px">Connect</button>
