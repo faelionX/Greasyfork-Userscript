@@ -268,7 +268,6 @@
       const data = await request("/api/finance/script/status", "GET", null, token);
       if (!data.authorized) throw new Error("Browser authorization is not active.");
       if (data.key_connected) {
-        keyBox.hidden = true;
         content.hidden = false;
         actionNode.hidden = true;
         await loadSummary();
@@ -282,7 +281,6 @@
       }
     } catch (error) {
       await GM_deleteValue(TOKEN_KEY);
-      keyBox.hidden = true;
       content.hidden = true;
       actionNode.hidden = false;
       setStatus(error.message + " Sign in to FR Finance and reconnect.", "error");
