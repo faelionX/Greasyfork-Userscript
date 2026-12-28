@@ -292,6 +292,9 @@
       }
     } catch (error) {
       setStatus(error.message || "Could not complete device pairing.", "error");
+      actionNode.textContent = "Retry approval check";
+      actionNode.disabled = false;
+      actionNode.onclick = () => pollPairing(deviceCode);
     } finally {
       pairPolling = false;
     }
