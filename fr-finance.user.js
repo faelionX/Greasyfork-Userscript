@@ -257,10 +257,8 @@
 
   async function checkStatus() {
     const token = await GM_getValue(TOKEN_KEY, "");
-    const keyBox = panel.querySelector("#fr-finance-key-box");
     const content = panel.querySelector("#fr-finance-content");
     if (!token) {
-      keyBox.hidden = true;
       content.hidden = true;
       setStatus("Checking your FR Finance session…");
       await autoAuthorize();
@@ -275,13 +273,12 @@
         actionNode.hidden = true;
         await loadSummary();
       } else {
-        keyBox.hidden = false;
         content.hidden = true;
         actionNode.hidden = false;
-        actionNode.textContent = "Register API key";
+        actionNode.textContent = "Open FR Finance";
         actionNode.disabled = false;
-        actionNode.onclick = registerKey;
-        setStatus("Browser connected. Add your dedicated Torn Custom API key.", "success");
+        actionNode.onclick = () => window.open(DASHBOARD_URL, "_blank", "noopener");
+        setStatus("Sign in to FR Finance with your dedicated Torn API key. This browser will connect automatically.");
       }
     } catch (error) {
       await GM_deleteValue(TOKEN_KEY);
@@ -295,32 +292,6 @@
     }
   }
 
-  async function registerKey() {
-    if (busy) return;
-    const input = panel.querySelector("#fr-finance-api-key");
-    const key = String(input.value || "").trim();
-    if (!key) {
-      setStatus("Paste your dedicated Torn Custom API key first.", "error");
-      return;
-    }
-    busy = true;
-    actionNode.disabled = true;
-    actionNode.textContent = "Validating with Torn…";
-    try {
-      const token = await GM_getValue(TOKEN_KEY, "");
-      await request("/api/finance/script/import-key", "POST", { key }, token);
-      input.value = "";
-      setStatus("Key validated and stored securely on FR. The userscript did not save the key.", "success");
-      await checkStatus();
-    } catch (error) {
-      input.value = "";
-      setStatus(error.message, "error");
-      actionNode.textContent = "Try registering again";
-      actionNode.disabled = false;
-    } finally {
-      busy = false;
-    }
-  }
 
   async function restoreLauncherPosition() {
     const pos = await GM_getValue(POSITION_KEY, null);
@@ -381,17 +352,13 @@
     panel.innerHTML = `
       <div class="fr-head"><b>FR Finance</b><button class="fr-close" type="button" aria-label="Close">×</button></div>
       <div class="fr-body">
-        <div id="fr-finance-status" class="fr-state">Ready · tap Connect to link this browser.</div>
-          <div id="fr-finance-key-box" hidden>
-          <p class="fr-muted" style="margin:0 0 8px">Open FR Finance and sign in with a dedicated Torn Custom API key. Choose the financial log categories when creating the key in Torn; FR validates it and stores it encrypted. The userscript never saves your API key.</p>
-          <input id="fr-finance-api-key" class="fr-input" type="password" autocomplete="off" spellcheck="false" placeholder="Torn Custom API key">
-        </div>
+        <div id="fr-finance-status" class="fr-state">Checking your FR Finance session…</div>
         <button id="fr-finance-action" class="fr-btn" type="button" style="width:100%;margin-top:10px">Connect</button>
         <div id="fr-finance-content" hidden></div>
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 3.0.0 · Drag the round FR button anywhere</div>
+        <div class="fr-version">FR Financial Manager · 3.0.1 · Drag the round FR button anywhere</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
