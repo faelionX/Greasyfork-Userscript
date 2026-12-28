@@ -2,8 +2,8 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      3.0.1
-// @history      3.0.1 - Connect through the standalone Torn-authenticated FR Finance dashboard; no Discord login required.
+// @version      3.0.2
+// @history      3.0.2 - Use clean /finance dashboard URL; the standalone Torn-authenticated FR Finance dashboard; no Discord login required.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
@@ -27,7 +27,7 @@
   const TOKEN_KEY = "frFinanceDeviceToken";
   const POSITION_KEY = "frFinanceLauncherPosition";
   const DEVICE_NAME = "Torn browser userscript";
-  const DASHBOARD_URL = "https://fr-bot-86a.pages.dev/finance.html";
+  const DASHBOARD_URL = "https://fr-bot-86a.pages.dev/finance";
   let panel, launcher, statusNode, actionNode, financeData = null;
   let busy = false;
   let drag = null;
