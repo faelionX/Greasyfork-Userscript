@@ -262,10 +262,8 @@
     if (!token) {
       keyBox.hidden = true;
       content.hidden = true;
-      actionNode.textContent = "Connect";
-      actionNode.disabled = false;
-      actionNode.onclick = autoAuthorize;
-      setStatus("Ready to connect. Sign in to FR Finance in this browser.");
+      setStatus("Checking your FR Finance session…");
+      await autoAuthorize();
       return;
     }
     try {
@@ -290,7 +288,7 @@
       keyBox.hidden = true;
       content.hidden = true;
       actionNode.hidden = false;
-      setStatus(error.message + " Sign in to FR and reconnect.", "error");
+      setStatus(error.message + " Sign in to FR Finance and reconnect.", "error");
       actionNode.textContent = "Retry connection";
       actionNode.disabled = false;
       actionNode.onclick = autoAuthorize;
