@@ -2,7 +2,7 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      3.0.1
+// @version      3.0.2
 // @history      3.0.2 - Use clean /finance dashboard URL; the standalone Torn-authenticated FR Finance dashboard; no Discord login required.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
