@@ -2,8 +2,8 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      3.1.0
-// @history      3.1.0 - Add direct Torn-key onboarding inside Torn; device registration is automatic and shares the FR Finance backend.
+// @version      3.2.0
+// @history      3.2.0 - Add userscript Settings, key disconnect, browser sign-out, and live Torn key validity checks.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
@@ -52,6 +52,13 @@
     #fr-finance-panel .fr-secondary{border-color:#453a50;background:#211b29;color:#e7dfef}
     #fr-finance-panel .fr-input{width:100%;padding:11px;border:1px solid #4b4055;border-radius:9px;background:#0d0b11;color:#fff;font:12px system-ui,sans-serif;outline:none}
     #fr-finance-panel .fr-input:focus{border-color:#9a70d2}
+    #fr-finance-panel .fr-tabs{display:flex;gap:6px;margin:0 0 12px;padding:3px;border:1px solid #332a3d;border-radius:10px;background:#0c0a10}
+    #fr-finance-panel .fr-tab{flex:1;border:0;border-radius:7px;background:transparent;color:#bcb3c8;padding:8px;font:650 11px system-ui,sans-serif;cursor:pointer}
+    #fr-finance-panel .fr-tab[aria-selected="true"]{background:#39264f;color:#fff}
+    #fr-finance-panel .fr-setting{padding:11px;border:1px solid #393142;border-radius:10px;background:#19151f;margin:8px 0}
+    #fr-finance-panel .fr-setting-title{font-weight:700;margin-bottom:4px}
+    #fr-finance-panel .fr-danger{border-color:#754044;background:#3a2027;color:#ffd9dc}
+    #fr-finance-panel .fr-setting-actions{display:grid;gap:8px;margin-top:12px}
     #fr-finance-panel .fr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
     #fr-finance-panel .fr-metric{padding:11px;border:1px solid #342b3e;border-radius:11px;background:linear-gradient(145deg,#1c1723,#15121a);min-width:0}
     #fr-finance-panel .fr-metric small{display:block;color:#a9a2b2;font-size:10px}
@@ -228,6 +235,114 @@
         checkStatus();
       }
     }
+  }
+
+  function selectTab(tab) {
+    const tabs = panel.querySelector("#fr-finance-tabs");
+    const content = panel.querySelector("#fr-finance-content");
+    const form = panel.querySelector("#fr-finance-connect-form");
+    const settings = panel.querySelector("#fr-finance-settings");
+    for (const button of tabs.querySelectorAll("[data-fr-tab]")) {
+      button.setAttribute("aria-selected", String(button.dataset.frTab === tab));
+    }
+    settings.hidden = tab !== "settings";
+    content.hidden = tab !== "overview" || !content.dataset.ready;
+    form.hidden = tab !== "overview" || !form.dataset.visible;
+  }
+
+  function renderSettings(status) {
+    const host = panel.querySelector("#fr-finance-settings");
+    host.replaceChildren();
+    const account = document.createElement("div");
+    account.className = "fr-setting";
+    const title = document.createElement("div");
+    title.className = "fr-setting-title";
+    title.textContent = "Torn account";
+    const detail = document.createElement("div");
+    detail.className = "fr-muted";
+    detail.textContent = status.key_invalid
+      ? "The saved API key was deleted or revoked."
+      : status.key_verification_unavailable
+        ? "Torn could not verify the saved API key just now. Try refreshing before relying on its status."
+        : status.key_connected
+          ? (status.torn_name || "Connected Torn account") + (status.torn_id ? " · " + status.torn_id : "") + " · Key verified"
+          : "No API key is currently connected.";
+    account.append(title, detail);
+    host.append(account);
+
+    const keyActions = document.createElement("div");
+    keyActions.className = "fr-setting";
+    const keyTitle = document.createElement("div");
+    keyTitle.className = "fr-setting-title";
+    keyTitle.textContent = "Finance API key";
+    const keyHelp = document.createElement("div");
+    keyHelp.className = "fr-muted";
+    keyHelp.textContent = "Disconnect removes the encrypted API key from FR Finance. Your existing accounting history is kept.";
+    keyActions.append(keyTitle, keyHelp);
+    if (status.key_connected) {
+      const disconnect = document.createElement("button");
+      disconnect.type = "button";
+      disconnect.className = "fr-btn fr-danger";
+      disconnect.textContent = "Disconnect key";
+      disconnect.addEventListener("click", async () => {
+        if (!window.confirm("Disconnect this Torn API key from FR Finance? Your accounting history will be retained.")) return;
+        disconnect.disabled = true;
+        disconnect.textContent = "Disconnecting…";
+        try {
+          const token = await GM_getValue(TOKEN_KEY, "");
+          await request("/api/finance/script/disconnect", "POST", {}, token);
+          await checkStatus("Torn API key disconnected. Your accounting history is safe.");
+          selectTab("overview");
+        } catch (error) {
+          setStatus(error.message, "error");
+          disconnect.disabled = false;
+          disconnect.textContent = "Disconnect key";
+        }
+      });
+      keyActions.append(disconnect);
+    } else {
+      const reconnect = document.createElement("button");
+      reconnect.type = "button";
+      reconnect.className = "fr-btn";
+      reconnect.textContent = "Connect / replace key";
+      reconnect.addEventListener("click", () => selectTab("overview"));
+      keyActions.append(reconnect);
+    }
+    host.append(keyActions);
+
+    const device = document.createElement("div");
+    device.className = "fr-setting";
+    const deviceTitle = document.createElement("div");
+    deviceTitle.className = "fr-setting-title";
+    deviceTitle.textContent = "This browser";
+    const deviceHelp = document.createElement("div");
+    deviceHelp.className = "fr-muted";
+    deviceHelp.textContent = "Signing out revokes this userscript installation. It does not delete your Finance history or disconnect the key from other authorized devices.";
+    const signOut = document.createElement("button");
+    signOut.type = "button";
+    signOut.className = "fr-btn fr-secondary";
+    signOut.style.marginTop = "10px";
+    signOut.textContent = "Sign out this browser";
+    signOut.addEventListener("click", async () => {
+      if (!window.confirm("Sign out and revoke this browser's FR Finance authorization?")) return;
+      signOut.disabled = true;
+      signOut.textContent = "Signing out…";
+      try {
+        const token = await GM_getValue(TOKEN_KEY, "");
+        await request("/api/finance/script/device/revoke", "POST", {}, token);
+        await GM_deleteValue(TOKEN_KEY);
+        await showConnectForm("This browser has been signed out. Connect again to authorize it.");
+        panel.querySelector("#fr-finance-tabs").hidden = true;
+        panel.querySelector("#fr-finance-settings").hidden = true;
+        selectTab("overview");
+      } catch (error) {
+        setStatus(error.message, "error");
+        signOut.disabled = false;
+        signOut.textContent = "Sign out this browser";
+      }
+    });
+    device.append(deviceTitle, deviceHelp, signOut);
+    host.append(device);
   }
 
   async function showConnectForm(message = "") {
@@ -432,28 +547,53 @@
     });
   }
 
-  async function checkStatus() {
+  async function checkStatus(message = "") {
     const token = await GM_getValue(TOKEN_KEY, "");
     const content = panel.querySelector("#fr-finance-content");
     const form = panel.querySelector("#fr-finance-connect-form");
+    const tabs = panel.querySelector("#fr-finance-tabs");
+    const settings = panel.querySelector("#fr-finance-settings");
     if (!token) {
-      await showConnectForm();
+      tabs.hidden = true;
+      settings.hidden = true;
+      content.dataset.ready = "";
+      await showConnectForm(message);
       return;
     }
     try {
       const data = await request("/api/finance/script/status", "GET", null, token);
       if (!data.authorized) throw new Error("Browser authorization is not active.");
+      tabs.hidden = false;
+      renderSettings(data);
       if (data.key_connected) {
         form.hidden = true;
+        form.dataset.visible = "";
         content.hidden = false;
+        content.dataset.ready = "1";
         actionNode.hidden = true;
         await loadSummary();
+        if (data.key_verification_unavailable) {
+          setStatus("Torn could not verify the saved API key right now. Your account connection is unconfirmed.", "error");
+        }
       } else {
-        await showConnectForm("Your browser is registered. Enter your Torn API key to connect Finance.");
+        content.hidden = true;
+        content.dataset.ready = "";
+        form.dataset.visible = "1";
+        const reason = data.key_invalid
+          ? "Your Torn API key was deleted or revoked. Connect a new key to continue."
+          : data.key_verification_unavailable
+            ? "Torn could not verify the saved key right now. Try refreshing in a moment."
+            : "Your browser is authorized, but no Torn API key is connected. Connect one to continue.";
+        await showConnectForm(message || reason);
+        form.dataset.visible = "1";
       }
+      selectTab("overview");
     } catch (error) {
       await GM_deleteValue(TOKEN_KEY);
-      await showConnectForm(error.message + " Connect again to register this browser.");
+      tabs.hidden = true;
+      settings.hidden = true;
+      content.dataset.ready = "";
+      await showConnectForm(error.message + " Connect again to authorize this browser.");
     }
   }
 
@@ -517,16 +657,24 @@
       <div class="fr-head"><b>FR Finance</b><button class="fr-close" type="button" aria-label="Close">×</button></div>
       <div class="fr-body">
         <div id="fr-finance-status" class="fr-state">Checking your FR Finance session…</div>
+        <div id="fr-finance-tabs" class="fr-tabs" hidden>
+          <button class="fr-tab" type="button" data-fr-tab="overview" aria-selected="true">Overview</button>
+          <button class="fr-tab" type="button" data-fr-tab="settings" aria-selected="false">Settings</button>
+        </div>
         <button id="fr-finance-action" class="fr-btn" type="button" style="display:none">Connect</button>
         <div id="fr-finance-connect-form"></div>
         <div id="fr-finance-content" hidden></div>
+        <div id="fr-finance-settings" hidden></div>
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 3.1.0 · Drag the round FR button anywhere</div>
+        <div class="fr-version">FR Financial Manager · 3.2.0 · Drag the round FR button anywhere</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
+    panel.querySelectorAll("[data-fr-tab]").forEach(button => {
+      button.addEventListener("click", () => selectTab(button.dataset.frTab));
+    });
     panel.querySelector(".fr-close").addEventListener("click", () => panel.classList.remove("open"));
     document.body.append(launcher, panel);
     attachDragging();
