@@ -263,7 +263,7 @@
     createLink.href = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=basic,log";
     createLink.target = "_blank";
     createLink.rel = "noopener noreferrer";
-    createLink.textContent = "Create a dedicated key on Torn ↗";
+    createLink.textContent = "Create FR Custom key ↗";
     createLink.style.cssText = "display:inline-block;margin:4px 0 12px";
     host.append(createLink);
 
@@ -351,6 +351,7 @@
           categoryCount.textContent = count + " of 10 selected";
           categoryList.querySelectorAll('input[type="checkbox"]').forEach(input => {
             input.disabled = !input.checked && count >= 10;
+          updateCreateLink();
           });
         });
         const textNode = document.createElement("span");
@@ -363,6 +364,24 @@
       categoryCount.textContent = error.message;
     }
 
+    const updateCreateLink = () => {
+      const custom = mode.value === "custom";
+      const ids = [...categoryList.querySelectorAll('input[type="checkbox"]:checked')].map(input => Number(input.value)).sort((a,b) => a-b);
+      if (custom && !ids.length) {
+        createLink.href = "#";
+        createLink.setAttribute("aria-disabled", "true");
+        createLink.textContent = "Select categories to create Custom key";
+        return;
+      }
+      const selections = ["basic", "log"];
+      for (const name of ["money", "stocks", "properties"]) if (optionalInputs[name].checked) selections.push(name);
+      createLink.href = custom
+        ? "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=" + selections.join(",") + "&logIds=" + ids.join(",")
+        : "https://www.torn.com/preferences.php#tab=api?&step=addNewKey&title=FR%20Financial%20Manager&type=4";
+      createLink.setAttribute("aria-disabled", "false");
+      createLink.textContent = custom ? "Create FR Custom key ↗" : "Create FR Full Access key ↗";
+    };
+
     const syncMode = () => {
       const custom = mode.value === "custom";
       categoryWrap.hidden = !custom;
@@ -371,8 +390,10 @@
         if (mode.value === "full_access") checkbox.checked = true;
       }
     };
-    mode.addEventListener("change", syncMode);
+    mode.addEventListener("change", () => { syncMode(); updateCreateLink(); });
+    for (const checkbox of Object.values(optionalInputs)) checkbox.addEventListener("change", updateCreateLink);
     syncMode();
+    updateCreateLink();
 
     connect.addEventListener("click", async () => {
       const key = keyInput.value.trim();
