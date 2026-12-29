@@ -361,7 +361,6 @@
       categoryCount.textContent = "0 of 10 selected";
     } catch (error) {
       categoryCount.textContent = error.message;
-      connect.disabled = true;
     }
 
     const syncMode = () => {
@@ -388,6 +387,7 @@
         setStatus("Select between 1 and 10 log categories.", "error");
         return;
       }
+      keyInput.value = "";
       connect.disabled = true;
       connect.textContent = "Validating with Torn…";
       setStatus("Validating your key and registering this browser securely…");
@@ -403,7 +403,6 @@
           data_selections: dataSelections,
           device_token: existingToken || ""
         });
-        keyInput.value = "";
         if (!result.token) throw new Error("FR Finance did not return a device authorization token.");
         await GM_setValue(TOKEN_KEY, result.token);
         host.hidden = true;
