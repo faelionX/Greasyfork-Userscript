@@ -264,6 +264,7 @@
     createLink.target = "_blank";
     createLink.rel = "noopener noreferrer";
     createLink.textContent = "Create FR Custom key ↗";
+    createLink.href = "#";
     createLink.style.cssText = "display:inline-block;margin:4px 0 12px";
     host.append(createLink);
 
