@@ -2,7 +2,7 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      1.1.0
+// @version      1.1.1
 // @history      1.1.0 - Full FR Finance accounting workspace embedded inside Torn with secure in-memory device-token handoff.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
@@ -261,7 +261,7 @@
     }
     settings.hidden = tab !== "settings";
     content.hidden = tab !== "overview" || !content.dataset.ready;
-    form.hidden = tab !== "overview" || !form.dataset.visible;
+    form.hidden = tab !== "overview" || form.dataset.visible !== "1";
   }
 
   function renderSettings(status) {
@@ -362,6 +362,7 @@
   async function showConnectForm(message = "") {
     const host = panel.querySelector("#fr-finance-connect-form");
     const content = panel.querySelector("#fr-finance-content");
+    host.dataset.visible = "1";
     content.hidden = true;
     host.hidden = false;
     host.replaceChildren();
@@ -393,7 +394,6 @@
     createLink.target = "_blank";
     createLink.rel = "noopener noreferrer";
     createLink.textContent = "Create FR Custom key ↗";
-    createLink.href = "#";
     createLink.style.cssText = "display:inline-block;margin:4px 0 12px";
     host.append(createLink);
 
@@ -458,41 +458,6 @@
     connect.style.cssText = "width:100%;margin-top:12px";
     connect.textContent = "Validate key & connect";
     host.append(connect);
-
-    let categories = [];
-    try {
-      const result = await request("/api/finance/catalog");
-      categories = Array.isArray(result.categories) ? result.categories : [];
-      if (!categories.length) throw new Error("No Finance log categories are available yet.");
-      categoryList.replaceChildren();
-      for (const row of categories) {
-        const label = document.createElement("label");
-        label.style.cssText = "display:flex;align-items:flex-start;gap:6px;padding:5px 2px";
-        const checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.value = String(row.category_id);
-        checkbox.addEventListener("change", () => {
-          const selected = categoryList.querySelectorAll('input[type="checkbox"]:checked');
-          if (selected.length > 10) {
-            checkbox.checked = false;
-            setStatus("Custom keys can include up to 10 categories.", "error");
-          }
-          const count = categoryList.querySelectorAll('input[type="checkbox"]:checked').length;
-          categoryCount.textContent = count + " of 10 selected";
-          categoryList.querySelectorAll('input[type="checkbox"]').forEach(input => {
-            input.disabled = !input.checked && count >= 10;
-          updateCreateLink();
-          });
-        });
-        const textNode = document.createElement("span");
-        textNode.textContent = row.name;
-        label.append(checkbox, textNode);
-        categoryList.append(label);
-      }
-      categoryCount.textContent = "0 of 10 selected";
-    } catch (error) {
-      categoryCount.textContent = error.message;
-    }
 
     const updateCreateLink = () => {
       const custom = mode.value === "custom";
@@ -559,6 +524,43 @@
         keyInput.value = "";
       }
     });
+
+    let categories = [];
+    try {
+      const result = await request("/api/finance/catalog");
+      categories = Array.isArray(result.categories) ? result.categories : [];
+      if (!categories.length) throw new Error("No Finance log categories are available yet.");
+      categoryList.replaceChildren();
+      for (const row of categories) {
+        const label = document.createElement("label");
+        label.style.cssText = "display:flex;align-items:flex-start;gap:6px;padding:5px 2px";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = String(row.category_id);
+        checkbox.addEventListener("change", () => {
+          const selected = categoryList.querySelectorAll('input[type="checkbox"]:checked');
+          if (selected.length > 10) {
+            checkbox.checked = false;
+            setStatus("Custom keys can include up to 10 categories.", "error");
+          }
+          const count = categoryList.querySelectorAll('input[type="checkbox"]:checked').length;
+          categoryCount.textContent = count + " of 10 selected";
+          categoryList.querySelectorAll('input[type="checkbox"]').forEach(input => {
+            input.disabled = !input.checked && count >= 10;
+          updateCreateLink();
+          });
+        });
+        const textNode = document.createElement("span");
+        textNode.textContent = row.name;
+        label.append(checkbox, textNode);
+        categoryList.append(label);
+      }
+      categoryCount.textContent = "0 of 10 selected";
+    } catch (error) {
+      categoryCount.textContent = error.message;
+    }
+
+;
   }
 
   async function checkStatus(message = "") {
@@ -574,6 +576,7 @@
       tabs.hidden = true;
       settings.hidden = true;
       content.dataset.ready = "";
+      form.dataset.visible = "1";
       await showConnectForm(message);
       return;
     }
@@ -710,7 +713,7 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 1.1.0 · Drag the round FR button anywhere</div>
+        <div class="fr-version">FR Financial Manager · 1.1.1 · Drag the round FR button anywhere</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
