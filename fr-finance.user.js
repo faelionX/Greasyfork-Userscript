@@ -2,7 +2,7 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      1.1.0
+// @version      1.1.1
 // @history      1.1.0 - Full FR Finance accounting workspace embedded inside Torn with secure in-memory device-token handoff.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
@@ -713,7 +713,7 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 1.1.0 · Drag the round FR button anywhere</div>
+        <div class="fr-version">FR Financial Manager · 1.1.1 · Drag the round FR button anywhere</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
