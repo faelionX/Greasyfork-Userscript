@@ -281,10 +281,10 @@
     categoryWrap.style.cssText = "margin-top:12px;padding:10px;border:1px solid #393142;border-radius:10px;background:#19151f";
     const categoryTitle = document.createElement("div");
     categoryTitle.style.cssText = "font-weight:700;margin-bottom:4px";
-    categoryTitle.textContent = "Torn log categories";
+    categoryTitle.textContent = "Custom key creation categories";
     const categoryHelp = document.createElement("div");
     categoryHelp.className = "fr-muted";
-    categoryHelp.textContent = "Select the same categories when creating your Custom key (maximum 10).";
+    categoryHelp.textContent = "Choose these only to build the Custom key creation link. After creating the key, paste it below; FR reads its allowed categories directly from Torn. Maximum 10.";
     const categoryCount = document.createElement("div");
     categoryCount.className = "fr-muted";
     categoryCount.style.margin = "7px 0";
@@ -403,12 +403,6 @@
         keyInput.focus();
         return;
       }
-      const selected = [...categoryList.querySelectorAll('input[type="checkbox"]:checked')]
-        .map(input => Number(input.value));
-      if (mode.value === "custom" && (!selected.length || selected.length > 10)) {
-        setStatus("Select between 1 and 10 log categories.", "error");
-        return;
-      }
       keyInput.value = "";
       connect.disabled = true;
       connect.textContent = "Validating with Torn…";
@@ -421,7 +415,6 @@
         const result = await request("/api/finance/script/connect", "POST", {
           key,
           mode: mode.value,
-          category_ids: mode.value === "custom" ? selected : [],
           data_selections: dataSelections,
           device_token: existingToken || ""
         });
