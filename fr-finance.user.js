@@ -84,7 +84,13 @@
     #fr-finance-panel .fr-note{font-size:10px;line-height:1.45;margin-top:9px}
     #fr-finance-panel .fr-version{font-size:10px;color:#9e96a8;margin-top:12px;text-align:center}
     #fr-finance-panel a{color:#d5c0f4}
-    @media(max-width:480px){#fr-finance-launcher{width:44px;height:44px}#fr-finance-panel{right:10px;bottom:76px;width:calc(100vw - 20px);max-height:calc(100vh - 92px)}#fr-finance-panel .fr-tx-title{max-width:185px}}
+    @media(max-width:480px){
+      #fr-finance-launcher{width:44px;height:44px}
+      #fr-finance-panel.open{left:8px!important;right:8px!important;top:8px!important;bottom:8px!important;width:auto;max-height:none;height:auto;overflow:hidden;display:flex;flex-direction:column}
+      #fr-finance-panel .fr-head{position:relative;top:auto;flex:0 0 auto;min-height:48px}
+      #fr-finance-panel .fr-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+      #fr-finance-panel .fr-tx-title{max-width:185px}
+    }
     #fr-finance-panel.open.workspace-open{left:10px;top:10px;right:10px;bottom:10px;width:auto;height:auto;max-height:none;overflow:hidden;display:flex;flex-direction:column}
     #fr-finance-panel.workspace-open .fr-body{padding:0;overflow:hidden;flex:1;min-height:0}
     #fr-finance-panel.workspace-open #fr-finance-status,#fr-finance-panel.workspace-open #fr-finance-tabs,#fr-finance-panel.workspace-open #fr-finance-connect-form,#fr-finance-panel.workspace-open #fr-finance-settings,#fr-finance-panel.workspace-open .fr-foot,#fr-finance-panel.workspace-open .fr-version{display:none!important}
@@ -713,13 +719,23 @@
         await GM_setValue(POSITION_KEY, { x: rect.left, y: rect.top });
       } else {
         panel.classList.toggle("open");
-        if (panel.classList.contains("open")) checkStatus();
+        if (panel.classList.contains("open")) {
+          panel.scrollTop = 0;
+          checkStatus();
+        }
       }
     });
     launcher.addEventListener("pointercancel", () => { drag = null; });
 
     const header = panel.querySelector(".fr-head");
     const restorePanelPosition = async () => {
+      if (window.matchMedia("(max-width: 480px)").matches) {
+        panel.style.left = "";
+        panel.style.top = "";
+        panel.style.right = "";
+        panel.style.bottom = "";
+        return;
+      }
       const pos = await GM_getValue(PANEL_POSITION_KEY, null);
       if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
       const width = Math.min(365, window.innerWidth - 20);
