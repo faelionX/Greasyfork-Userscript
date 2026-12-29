@@ -2,7 +2,8 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      1.1.1
+// @version      1.1.2
+// @history      1.1.2 - Load Torn log categories directly with an existing key; draggable, screen-bounded Finance panel.
 // @history      1.1.0 - Full FR Finance accounting workspace embedded inside Torn with secure in-memory device-token handoff.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
@@ -17,6 +18,7 @@
 // @grant        GM_setValue
 // @grant        GM_deleteValue
 // @connect      fr-bot-86a.pages.dev
+// @connect      api.torn.com
 // @noframes
 // ==/UserScript==
 
@@ -26,11 +28,13 @@
   const API_BASE = "https://fr-bot-86a.pages.dev";
   const TOKEN_KEY = "frFinanceDeviceToken";
   const POSITION_KEY = "frFinanceLauncherPosition";
+  const PANEL_POSITION_KEY = "frFinancePanelPosition";
   const DEVICE_NAME = "Torn browser userscript";
   const DASHBOARD_URL = "https://fr-bot-86a.pages.dev/finance.html";
   let panel, launcher, statusNode, actionNode, financeData = null;
   let busy = false;
   let drag = null;
+  let panelDrag = null;
 
   const style = document.createElement("style");
   style.textContent = `
@@ -39,7 +43,7 @@
     #fr-finance-panel{position:fixed;right:18px;bottom:88px;z-index:2147483000;width:min(365px,calc(100vw - 24px));max-height:min(610px,calc(100vh - 110px));overflow:auto;background:#111016;color:#f4f0fa;border:1px solid #40354d;border-radius:16px;box-shadow:0 18px 60px #000c;font:12px/1.5 system-ui,sans-serif;display:none}
     #fr-finance-panel *{box-sizing:border-box}
     #fr-finance-panel.open{display:block}
-    #fr-finance-panel .fr-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #30283a;background:linear-gradient(115deg,#291d38,#15121b)}
+    #fr-finance-panel .fr-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #30283a;background:linear-gradient(115deg,#291d38,#15121b);cursor:grab;touch-action:none;user-select:none}#fr-finance-panel .fr-head:active{cursor:grabbing}#fr-finance-panel .fr-head button{touch-action:manipulation;cursor:pointer}
     #fr-finance-panel .fr-head b{font-size:13px;letter-spacing:.02em}
     #fr-finance-panel .fr-close{border:0;background:#ffffff0d;color:#ddd;border-radius:8px;font-size:20px;line-height:1;padding:4px 9px;cursor:pointer}
     #fr-finance-panel .fr-browser-signout{display:none;font:600 10px system-ui,sans-serif;font-size:10px}
@@ -413,14 +417,25 @@
     categoryTitle.textContent = "Custom key creation categories";
     const categoryHelp = document.createElement("div");
     categoryHelp.className = "fr-muted";
-    categoryHelp.textContent = "Choose these only to build the Custom key creation link. After creating the key, paste it below; FR reads its allowed categories directly from Torn. Maximum 10.";
+    categoryHelp.textContent = "The list is fetched directly from Torn using an active API key (basic access is enough). Choose up to 10 Finance categories, create the new Custom key, then replace the lookup key above with the new key before connecting.";
     const categoryCount = document.createElement("div");
     categoryCount.className = "fr-muted";
     categoryCount.style.margin = "7px 0";
-    categoryCount.textContent = "Loading categories…";
+    categoryCount.textContent = "Paste an active Torn API key above, then load the official category list. A basic key is enough for this lookup.";
+    const loadCategoriesButton = document.createElement("button");
+    loadCategoriesButton.type = "button";
+    loadCategoriesButton.className = "fr-btn fr-secondary";
+    loadCategoriesButton.style.cssText = "width:100%;margin:4px 0 9px";
+    loadCategoriesButton.textContent = "Load Finance categories from Torn";
+    const lookupKeyLink = document.createElement("a");
+    lookupKeyLink.href = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Finance%20Category%20Lookup&user=basic";
+    lookupKeyLink.target = "_blank";
+    lookupKeyLink.rel = "noopener noreferrer";
+    lookupKeyLink.textContent = "Need a lookup key? Create a basic-only key ↗";
+    lookupKeyLink.style.cssText = "display:inline-block;margin:2px 0 8px;font-size:10px";
     const categoryList = document.createElement("div");
     categoryList.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto";
-    categoryWrap.append(categoryTitle, categoryHelp, categoryCount, categoryList);
+    categoryWrap.append(categoryTitle, categoryHelp, categoryCount, loadCategoriesButton, lookupKeyLink, categoryList);
     host.append(categoryWrap);
 
     const optionalWrap = document.createElement("div");
@@ -525,13 +540,33 @@
       }
     });
 
-    let categories = [];
-    try {
-      const result = await request("/api/finance/catalog");
-      categories = Array.isArray(result.categories) ? result.categories : [];
-      if (!categories.length) throw new Error("No Finance log categories are available yet.");
+    const financeCategoryNames = new Set([
+      "itemmarket", "bazaar", "bazaars", "trade", "trades",
+      "moneyin", "moneyincoming", "moneyreceived", "moneyout",
+      "moneyoutgoing", "moneysent", "bank", "faction",
+      "factionpayout", "factionpayouts", "property", "properties",
+      "propertyrental", "offshorebank", "stock", "stocks", "travel"
+    ]);
+    const renderCategoryRows = rows => {
+      const source = Array.isArray(rows) ? rows : rows && typeof rows === "object"
+        ? Object.entries(rows).map(([id, value]) => typeof value === "object" ? { id, ...value } : { id, title: value })
+        : [];
+      const normalized = [];
+      for (const row of source) {
+        if (!row || typeof row !== "object") continue;
+        const id = Number(row.id ?? row.category_id ?? row.log_category_id);
+        const name = String(row.title ?? row.name ?? row.label ?? row.category ?? "").trim();
+        const key = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (Number.isSafeInteger(id) && id > 0 && name && financeCategoryNames.has(key)) normalized.push({ category_id: id, name });
+      }
+      const unique = [...new Map(normalized.map(row => [row.category_id, row])).values()].sort((a,b) => a.name.localeCompare(b.name));
       categoryList.replaceChildren();
-      for (const row of categories) {
+      if (!unique.length) {
+        categoryCount.textContent = "Torn returned its categories, but none matched FR Finance's supported categories. Please report this to FR.";
+        updateCreateLink();
+        return;
+      }
+      for (const row of unique) {
         const label = document.createElement("label");
         label.style.cssText = "display:flex;align-items:flex-start;gap:6px;padding:5px 2px";
         const checkbox = document.createElement("input");
@@ -547,8 +582,8 @@
           categoryCount.textContent = count + " of 10 selected";
           categoryList.querySelectorAll('input[type="checkbox"]').forEach(input => {
             input.disabled = !input.checked && count >= 10;
-          updateCreateLink();
           });
+          updateCreateLink();
         });
         const textNode = document.createElement("span");
         textNode.textContent = row.name;
@@ -556,11 +591,51 @@
         categoryList.append(label);
       }
       categoryCount.textContent = "0 of 10 selected";
-    } catch (error) {
-      categoryCount.textContent = error.message;
-    }
+      updateCreateLink();
+    };
 
-;
+    loadCategoriesButton.addEventListener("click", () => {
+      const key = keyInput.value.trim();
+      if (!key) {
+        categoryCount.textContent = "Enter an active Torn API key above first. The key is sent directly to Torn for this lookup.";
+        keyInput.focus();
+        return;
+      }
+      loadCategoriesButton.disabled = true;
+      loadCategoriesButton.textContent = "Loading categories…";
+      categoryCount.textContent = "Contacting Torn directly…";
+      GM_xmlhttpRequest({
+        method: "GET",
+        url: "https://api.torn.com/v2/torn/logcategories?key=" + encodeURIComponent(key),
+        headers: { Accept: "application/json" },
+        timeout: 20000,
+        onload: response => {
+          try {
+            const data = JSON.parse(response.responseText || "{}");
+            if (response.status < 200 || response.status >= 300 || data.error) {
+              const detail = data.error && (data.error.error || data.error.message);
+              throw new Error(detail || ("Torn returned HTTP " + response.status));
+            }
+            renderCategoryRows(data.logcategories ?? data.categories ?? data.data ?? []);
+          } catch (error) {
+            categoryCount.textContent = "Could not load categories from Torn: " + error.message;
+          } finally {
+            loadCategoriesButton.disabled = false;
+            loadCategoriesButton.textContent = "Load Finance categories from Torn";
+          }
+        },
+        onerror: () => {
+          categoryCount.textContent = "Could not reach Torn. Check your connection and try again.";
+          loadCategoriesButton.disabled = false;
+          loadCategoriesButton.textContent = "Load Finance categories from Torn";
+        },
+        ontimeout: () => {
+          categoryCount.textContent = "Torn did not respond in time. Try again.";
+          loadCategoriesButton.disabled = false;
+          loadCategoriesButton.textContent = "Load Finance categories from Torn";
+        }
+      });
+    });
   }
 
   async function checkStatus(message = "") {
@@ -664,7 +739,54 @@
       }
     });
     launcher.addEventListener("pointercancel", () => { drag = null; });
-    window.addEventListener("resize", restoreLauncherPosition);
+
+    const header = panel.querySelector(".fr-head");
+    const restorePanelPosition = async () => {
+      const pos = await GM_getValue(PANEL_POSITION_KEY, null);
+      if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
+      const width = Math.min(365, window.innerWidth - 20);
+      const x = Math.max(4, Math.min(window.innerWidth - width - 4, pos.x));
+      const y = Math.max(4, Math.min(window.innerHeight - 52, pos.y));
+      panel.style.left = x + "px";
+      panel.style.top = y + "px";
+      panel.style.right = "auto";
+      panel.style.bottom = "auto";
+    };
+    header.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || event.target.closest("button") || panel.classList.contains("workspace-open")) return;
+      const rect = panel.getBoundingClientRect();
+      panelDrag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: rect.left, y: rect.top, moved: false };
+      header.setPointerCapture(event.pointerId);
+    });
+    header.addEventListener("pointermove", event => {
+      if (!panelDrag || panelDrag.id !== event.pointerId) return;
+      const dx = event.clientX - panelDrag.startX;
+      const dy = event.clientY - panelDrag.startY;
+      if (Math.abs(dx) + Math.abs(dy) > 5) panelDrag.moved = true;
+      if (!panelDrag.moved) return;
+      const rect = panel.getBoundingClientRect();
+      const x = Math.max(4, Math.min(window.innerWidth - rect.width - 4, panelDrag.x + dx));
+      const y = Math.max(4, Math.min(window.innerHeight - 52, panelDrag.y + dy));
+      panel.style.left = x + "px";
+      panel.style.top = y + "px";
+      panel.style.right = "auto";
+      panel.style.bottom = "auto";
+    });
+    header.addEventListener("pointerup", async event => {
+      if (!panelDrag || panelDrag.id !== event.pointerId) return;
+      const moved = panelDrag.moved;
+      panelDrag = null;
+      if (moved) {
+        const rect = panel.getBoundingClientRect();
+        await GM_setValue(PANEL_POSITION_KEY, { x: rect.left, y: rect.top });
+      }
+    });
+    header.addEventListener("pointercancel", () => { panelDrag = null; });
+    window.addEventListener("resize", () => {
+      restoreLauncherPosition();
+      restorePanelPosition();
+    });
+    restorePanelPosition();
   }
 
   async function signOutThisBrowser() {
@@ -713,7 +835,7 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 1.1.1 · Drag the round FR button anywhere</div>
+        <div class="fr-version">FR Financial Manager · 1.1.2 · Drag the FR button or panel header</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
