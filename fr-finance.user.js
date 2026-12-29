@@ -417,7 +417,7 @@
     categoryTitle.textContent = "Custom key creation categories";
     const categoryHelp = document.createElement("div");
     categoryHelp.className = "fr-muted";
-    categoryHelp.textContent = "Choose these only to build the Custom key creation link. After creating the key, paste it below; FR reads its allowed categories directly from Torn. Maximum 10.";
+    categoryHelp.textContent = "The list is fetched directly from Torn using an active API key (basic access is enough). Choose up to 10 Finance categories, create the new Custom key, then replace the lookup key above with the new key before connecting.";
     const categoryCount = document.createElement("div");
     categoryCount.className = "fr-muted";
     categoryCount.style.margin = "7px 0";
@@ -427,9 +427,15 @@
     loadCategoriesButton.className = "fr-btn fr-secondary";
     loadCategoriesButton.style.cssText = "width:100%;margin:4px 0 9px";
     loadCategoriesButton.textContent = "Load Finance categories from Torn";
+    const lookupKeyLink = document.createElement("a");
+    lookupKeyLink.href = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Finance%20Category%20Lookup&user=basic";
+    lookupKeyLink.target = "_blank";
+    lookupKeyLink.rel = "noopener noreferrer";
+    lookupKeyLink.textContent = "Need a lookup key? Create a basic-only key ↗";
+    lookupKeyLink.style.cssText = "display:inline-block;margin:2px 0 8px;font-size:10px";
     const categoryList = document.createElement("div");
     categoryList.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto";
-    categoryWrap.append(categoryTitle, categoryHelp, categoryCount, loadCategoriesButton, categoryList);
+    categoryWrap.append(categoryTitle, categoryHelp, categoryCount, loadCategoriesButton, lookupKeyLink, categoryList);
     host.append(categoryWrap);
 
     const optionalWrap = document.createElement("div");
