@@ -42,6 +42,8 @@
     #fr-finance-panel .fr-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #30283a;background:linear-gradient(115deg,#291d38,#15121b)}
     #fr-finance-panel .fr-head b{font-size:13px;letter-spacing:.02em}
     #fr-finance-panel .fr-close{border:0;background:#ffffff0d;color:#ddd;border-radius:8px;font-size:20px;line-height:1;padding:4px 9px;cursor:pointer}
+    #fr-finance-panel .fr-browser-signout{display:none;font:600 10px system-ui,sans-serif;font-size:10px}
+    #fr-finance-panel.workspace-open .fr-browser-signout{display:inline-flex;align-items:center;gap:6px}
     #fr-finance-panel .fr-body{padding:14px}
     #fr-finance-panel .fr-muted{color:#a9a2b2}
     #fr-finance-panel .fr-state{padding:10px 11px;border:1px solid #393142;border-radius:9px;background:#1a1621;margin:0 0 12px}
@@ -662,6 +664,28 @@
     window.addEventListener("resize", restoreLauncherPosition);
   }
 
+  async function signOutThisBrowser() {
+    if (!window.confirm("Sign out and revoke this browser's FR Finance authorization?")) return;
+    const button = panel.querySelector("#fr-finance-browser-signout");
+    if (button) { button.disabled = true; button.textContent = "Signing out…"; }
+    try {
+      const token = await GM_getValue(TOKEN_KEY, "");
+      await request("/api/finance/script/device/revoke", "POST", {}, token);
+      await GM_deleteValue(TOKEN_KEY);
+      panel.classList.remove("workspace-open");
+      const content = panel.querySelector("#fr-finance-content");
+      content.replaceChildren();
+      content.hidden = true;
+      content.dataset.ready = "";
+      panel.querySelector("#fr-finance-tabs").hidden = true;
+      panel.querySelector("#fr-finance-settings").hidden = true;
+      await showConnectForm("This browser has been signed out. Connect again to authorize it.");
+    } catch (error) {
+      setStatus(error.message, "error");
+      if (button) { button.disabled = false; button.textContent = "Sign out"; }
+    }
+  }
+
   function buildPanel() {
     launcher = document.createElement("button");
     launcher.id = "fr-finance-launcher";
@@ -672,7 +696,7 @@
     panel = document.createElement("section");
     panel.id = "fr-finance-panel";
     panel.innerHTML = `
-      <div class="fr-head"><b>FR Finance</b><button class="fr-close" type="button" aria-label="Close">×</button></div>
+      <div class="fr-head"><b>FR Finance</b><div style="display:flex;gap:7px;align-items:center"><button id="fr-finance-browser-signout" class="fr-close fr-browser-signout" type="button">Sign out</button><button class="fr-close" type="button" aria-label="Close">×</button></div></div>
       <div class="fr-body">
         <div id="fr-finance-status" class="fr-state">Checking your FR Finance session…</div>
         <div id="fr-finance-tabs" class="fr-tabs" hidden>
@@ -693,7 +717,8 @@
     panel.querySelectorAll("[data-fr-tab]").forEach(button => {
       button.addEventListener("click", () => selectTab(button.dataset.frTab));
     });
-    panel.querySelector(".fr-close").addEventListener("click", () => panel.classList.remove("open"));
+    panel.querySelector(".fr-close[aria-label='Close']").addEventListener("click", () => panel.classList.remove("open"));
+    panel.querySelector("#fr-finance-browser-signout").addEventListener("click", signOutThisBrowser);
     document.body.append(launcher, panel);
     attachDragging();
     restoreLauncherPosition();
