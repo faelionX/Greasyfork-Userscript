@@ -394,12 +394,23 @@
     host.append(keyLabel);
 
     const createLink = document.createElement("a");
-    createLink.href = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=basic,log";
+    createLink.href = "#";
     createLink.target = "_blank";
     createLink.rel = "noopener noreferrer";
-    createLink.textContent = "Create FR Custom key ↗";
+    createLink.textContent = "Need a new Torn key? Create one ↗";
     createLink.style.cssText = "display:inline-block;margin:4px 0 12px";
     host.append(createLink);
+    let keyBuilderOpen = false;
+    createLink.addEventListener("click", event => {
+      if (keyBuilderOpen) return;
+      event.preventDefault();
+      keyBuilderOpen = true;
+      modeLabel.hidden = false;
+      categoryWrap.hidden = mode.value !== "custom";
+      optionalWrap.hidden = false;
+      createLink.textContent = "Open the configured key creation page ↗";
+      updateCreateLink();
+    });
 
     const modeLabel = document.createElement("label");
     modeLabel.textContent = "Key access";
@@ -408,6 +419,7 @@
     mode.className = "fr-input";
     mode.innerHTML = '<option value="custom">Custom access (recommended)</option><option value="full_access">Full Access</option>';
     modeLabel.append(mode);
+    modeLabel.hidden = true;
     host.append(modeLabel);
 
     const categoryWrap = document.createElement("div");
@@ -430,6 +442,7 @@
     const categoryList = document.createElement("div");
     categoryList.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto";
     categoryWrap.append(categoryTitle, categoryHelp, categoryCount, loadCategoriesButton, categoryList);
+    categoryWrap.hidden = true;
     host.append(categoryWrap);
 
     const optionalWrap = document.createElement("div");
@@ -459,6 +472,7 @@
     optionalNote.className = "fr-muted";
     optionalNote.textContent = "These are optional snapshots; your historical log import works without them.";
     optionalWrap.append(optionalNote);
+    optionalWrap.hidden = true;
     host.append(optionalWrap);
 
     const connect = document.createElement("button");
