@@ -566,6 +566,9 @@
     const tabs = panel.querySelector("#fr-finance-tabs");
     const settings = panel.querySelector("#fr-finance-settings");
     if (!token) {
+      panel.classList.remove("workspace-open");
+      const oldFrame = content.querySelector("iframe");
+      if (oldFrame) oldFrame.remove();
       tabs.hidden = true;
       settings.hidden = true;
       content.dataset.ready = "";
@@ -602,6 +605,9 @@
       selectTab("overview");
     } catch (error) {
       await GM_deleteValue(TOKEN_KEY);
+      panel.classList.remove("workspace-open");
+      const oldFrame = content.querySelector("iframe");
+      if (oldFrame) oldFrame.remove();
       tabs.hidden = true;
       settings.hidden = true;
       content.dataset.ready = "";
