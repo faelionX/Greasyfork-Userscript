@@ -483,6 +483,12 @@
     host.append(connect);
 
     const updateCreateLink = () => {
+      if (!keyBuilderOpen) {
+        createLink.href = "#";
+        createLink.textContent = "Need a new Torn key? Create one ↗";
+        createLink.setAttribute("aria-disabled", "false");
+        return;
+      }
       const custom = mode.value === "custom";
       const ids = [...categoryList.querySelectorAll('input[type="checkbox"]:checked')].map(input => Number(input.value)).sort((a,b) => a-b);
       if (custom && !ids.length) {
@@ -502,7 +508,7 @@
 
     const syncMode = () => {
       const custom = mode.value === "custom";
-      categoryWrap.hidden = !custom;
+      categoryWrap.hidden = !keyBuilderOpen || !custom;
       for (const checkbox of Object.values(optionalInputs)) {
         checkbox.disabled = mode.value === "full_access";
         if (mode.value === "full_access") checkbox.checked = true;
