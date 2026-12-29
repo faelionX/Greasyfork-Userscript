@@ -260,11 +260,13 @@
     title.textContent = "Torn account";
     const detail = document.createElement("div");
     detail.className = "fr-muted";
-    detail.textContent = status.key_connected
-      ? (status.torn_name || "Connected Torn account") + (status.torn_id ? " · " + status.torn_id : "") + " · Key verified"
-      : status.key_invalid
-        ? "The saved API key was deleted or revoked."
-        : "No API key is currently connected.";
+    detail.textContent = status.key_invalid
+      ? "The saved API key was deleted or revoked."
+      : status.key_verification_unavailable
+        ? "Torn could not verify the saved API key just now. Try refreshing before relying on its status."
+        : status.key_connected
+          ? (status.torn_name || "Connected Torn account") + (status.torn_id ? " · " + status.torn_id : "") + " · Key verified"
+          : "No API key is currently connected.";
     account.append(title, detail);
     host.append(account);
 
@@ -570,6 +572,9 @@
         content.dataset.ready = "1";
         actionNode.hidden = true;
         await loadSummary();
+        if (data.key_verification_unavailable) {
+          setStatus("Torn could not verify the saved API key right now. Your account connection is unconfirmed.", "error");
+        }
       } else {
         content.hidden = true;
         content.dataset.ready = "";
