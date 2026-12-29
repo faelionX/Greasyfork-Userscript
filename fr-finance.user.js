@@ -2,12 +2,8 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      1.1.3
-// @history      1.1.3 - Load categories through the Finance catalogue; show Login before key connection and Overview after.
-// @history      1.1.2 - Load Torn log categories directly with an existing key; draggable, screen-bounded Finance panel.
-// @history      1.1.0 - Full FR Finance accounting workspace embedded inside Torn with secure in-memory device-token handoff.
-// @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
-// @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
+// @version      1.1.4
+// @license      Proprietary
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
 // @updateURL    https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
 // @description  FR Finance companion for Torn with direct key setup and a shared Finance account.
@@ -82,12 +78,19 @@
     #fr-finance-panel .fr-foot{display:flex;gap:8px;margin-top:13px}
     #fr-finance-panel .fr-foot a{flex:1;text-align:center;text-decoration:none}
     #fr-finance-panel .fr-note{font-size:10px;line-height:1.45;margin-top:9px}
-    #fr-finance-panel .fr-version{font-size:10px;color:#9e96a8;margin-top:12px;text-align:center}
     #fr-finance-panel a{color:#d5c0f4}
-    @media(max-width:480px){#fr-finance-launcher{width:44px;height:44px}#fr-finance-panel{right:10px;bottom:76px;width:calc(100vw - 20px);max-height:calc(100vh - 92px)}#fr-finance-panel .fr-tx-title{max-width:185px}}
+    @media(max-width:480px){
+      #fr-finance-launcher{width:44px;height:44px}
+      #fr-finance-panel.open{left:8px!important;right:8px!important;top:8px!important;bottom:8px!important;width:auto;height:auto;max-height:none;overflow:hidden;display:flex;flex-direction:column}
+      #fr-finance-panel .fr-head{position:relative;top:auto;z-index:5;flex:0 0 auto;min-height:52px;touch-action:pan-y}
+      #fr-finance-panel .fr-head>div{position:relative;z-index:6;flex:0 0 auto}
+      #fr-finance-panel .fr-close{position:relative;z-index:7;flex:0 0 auto;min-width:38px;min-height:36px}
+      #fr-finance-panel .fr-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+      #fr-finance-panel .fr-tx-title{max-width:185px}
+    }
     #fr-finance-panel.open.workspace-open{left:10px;top:10px;right:10px;bottom:10px;width:auto;height:auto;max-height:none;overflow:hidden;display:flex;flex-direction:column}
     #fr-finance-panel.workspace-open .fr-body{padding:0;overflow:hidden;flex:1;min-height:0}
-    #fr-finance-panel.workspace-open #fr-finance-status,#fr-finance-panel.workspace-open #fr-finance-tabs,#fr-finance-panel.workspace-open #fr-finance-connect-form,#fr-finance-panel.workspace-open #fr-finance-settings,#fr-finance-panel.workspace-open .fr-foot,#fr-finance-panel.workspace-open .fr-version{display:none!important}
+    #fr-finance-panel.workspace-open #fr-finance-status,#fr-finance-panel.workspace-open #fr-finance-tabs,#fr-finance-panel.workspace-open #fr-finance-connect-form,#fr-finance-panel.workspace-open #fr-finance-settings,#fr-finance-panel.workspace-open .fr-foot{display:none!important}
     #fr-finance-panel.workspace-open #fr-finance-content{display:block!important;height:100%;min-height:0}
     #fr-finance-panel.workspace-open #fr-finance-content iframe{display:block;width:100%;height:100%;border:0;background:#080808}
     @media(max-width:480px){#fr-finance-panel.open.workspace-open{left:5px;top:5px;right:5px;bottom:5px;width:auto;max-height:none}}
@@ -394,13 +397,22 @@
     host.append(keyLabel);
 
     const createLink = document.createElement("a");
-    createLink.href = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=basic,log";
+    createLink.href = "#";
     createLink.target = "_blank";
     createLink.rel = "noopener noreferrer";
-    createLink.textContent = "Create FR Custom key ↗";
+    createLink.textContent = "Need a new Torn key? Create one ↗";
     createLink.style.cssText = "display:inline-block;margin:4px 0 12px";
     host.append(createLink);
-
+    let keyBuilderOpen = false;
+    createLink.addEventListener("click", event => {
+      if (keyBuilderOpen) return;
+      event.preventDefault();
+      keyBuilderOpen = true;
+      modeLabel.hidden = false;
+      categoryWrap.hidden = mode.value !== "custom";
+      optionalWrap.hidden = false;
+      updateCreateLink();
+    });
     const modeLabel = document.createElement("label");
     modeLabel.textContent = "Key access";
     modeLabel.style.cssText = "display:block;margin:4px 0 5px;font-weight:650";
@@ -408,6 +420,7 @@
     mode.className = "fr-input";
     mode.innerHTML = '<option value="custom">Custom access (recommended)</option><option value="full_access">Full Access</option>';
     modeLabel.append(mode);
+    modeLabel.hidden = true;
     host.append(modeLabel);
 
     const categoryWrap = document.createElement("div");
@@ -430,6 +443,7 @@
     const categoryList = document.createElement("div");
     categoryList.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto";
     categoryWrap.append(categoryTitle, categoryHelp, categoryCount, loadCategoriesButton, categoryList);
+    categoryWrap.hidden = true;
     host.append(categoryWrap);
 
     const optionalWrap = document.createElement("div");
@@ -459,6 +473,7 @@
     optionalNote.className = "fr-muted";
     optionalNote.textContent = "These are optional snapshots; your historical log import works without them.";
     optionalWrap.append(optionalNote);
+    optionalWrap.hidden = true;
     host.append(optionalWrap);
 
     const connect = document.createElement("button");
@@ -469,6 +484,12 @@
     host.append(connect);
 
     const updateCreateLink = () => {
+      if (!keyBuilderOpen) {
+        createLink.href = "#";
+        createLink.textContent = "Need a new Torn key? Create one ↗";
+        createLink.setAttribute("aria-disabled", "false");
+        return;
+      }
       const custom = mode.value === "custom";
       const ids = [...categoryList.querySelectorAll('input[type="checkbox"]:checked')].map(input => Number(input.value)).sort((a,b) => a-b);
       if (custom && !ids.length) {
@@ -488,7 +509,7 @@
 
     const syncMode = () => {
       const custom = mode.value === "custom";
-      categoryWrap.hidden = !custom;
+      categoryWrap.hidden = !keyBuilderOpen || !custom;
       for (const checkbox of Object.values(optionalInputs)) {
         checkbox.disabled = mode.value === "full_access";
         if (mode.value === "full_access") checkbox.checked = true;
@@ -713,18 +734,23 @@
         await GM_setValue(POSITION_KEY, { x: rect.left, y: rect.top });
       } else {
         panel.classList.toggle("open");
-        if (panel.classList.contains("open")) checkStatus();
+        if (panel.classList.contains("open")) { panel.scrollTop = 0; checkStatus(); }
       }
     });
     launcher.addEventListener("pointercancel", () => { drag = null; });
 
     const header = panel.querySelector(".fr-head");
     const restorePanelPosition = async () => {
+      if (window.matchMedia("(max-width: 480px)").matches) {
+        panel.style.left = ""; panel.style.top = ""; panel.style.right = ""; panel.style.bottom = "";
+        return;
+      }
       const pos = await GM_getValue(PANEL_POSITION_KEY, null);
       if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
       const width = Math.min(365, window.innerWidth - 20);
       const x = Math.max(4, Math.min(window.innerWidth - width - 4, pos.x));
-      const y = Math.max(4, Math.min(window.innerHeight - 52, pos.y));
+      const visibleHeight = Math.min(610, window.innerHeight - 20);
+      const y = Math.max(4, Math.min(window.innerHeight - visibleHeight - 4, pos.y));
       panel.style.left = x + "px";
       panel.style.top = y + "px";
       panel.style.right = "auto";
@@ -817,14 +843,13 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 1.1.3 · Drag the FR button or panel header</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
     panel.querySelectorAll("[data-fr-tab]").forEach(button => {
       button.addEventListener("click", () => selectTab(button.dataset.frTab));
     });
-    panel.querySelector(".fr-close[aria-label='Close']").addEventListener("click", () => panel.classList.remove("open"));
+    panel.querySelector(".fr-close[aria-label='Close']").addEventListener("click", event => { event.stopPropagation(); panel.classList.remove("open"); });
     panel.querySelector("#fr-finance-browser-signout").addEventListener("click", signOutThisBrowser);
     document.body.append(launcher, panel);
     attachDragging();
