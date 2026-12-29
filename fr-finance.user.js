@@ -2,8 +2,8 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      1.0.2
-// @history      1.0.2 - FR Finance userscript baseline with direct key setup, Settings, key disconnect, browser sign-out, and live Torn key validity checks.
+// @version      1.1.0
+// @history      1.1.0 - Full FR Finance accounting workspace embedded inside Torn with secure in-memory device-token handoff.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
@@ -79,6 +79,12 @@
     #fr-finance-panel .fr-version{font-size:10px;color:#9e96a8;margin-top:12px;text-align:center}
     #fr-finance-panel a{color:#d5c0f4}
     @media(max-width:480px){#fr-finance-launcher{width:44px;height:44px}#fr-finance-panel{right:10px;bottom:76px;width:calc(100vw - 20px);max-height:calc(100vh - 92px)}#fr-finance-panel .fr-tx-title{max-width:185px}}
+    #fr-finance-panel.workspace-open{left:10px;top:10px;right:10px;bottom:10px;width:auto;height:auto;max-height:none;overflow:hidden;display:flex;flex-direction:column}
+    #fr-finance-panel.workspace-open .fr-body{padding:0;overflow:hidden;flex:1;min-height:0}
+    #fr-finance-panel.workspace-open #fr-finance-status,#fr-finance-panel.workspace-open #fr-finance-tabs,#fr-finance-panel.workspace-open #fr-finance-connect-form,#fr-finance-panel.workspace-open #fr-finance-settings,#fr-finance-panel.workspace-open .fr-foot,#fr-finance-panel.workspace-open .fr-version{display:none!important}
+    #fr-finance-panel.workspace-open #fr-finance-content{display:block!important;height:100%;min-height:0}
+    #fr-finance-panel.workspace-open #fr-finance-content iframe{display:block;width:100%;height:100%;border:0;background:#080808}
+    @media(max-width:480px){#fr-finance-panel.workspace-open{left:5px;top:5px;right:5px;bottom:5px;width:auto;max-height:none}}
   `;
   document.head.appendChild(style);
 
@@ -223,17 +229,23 @@
     const token = await GM_getValue(TOKEN_KEY, "");
     if (!token) return;
     const host = panel.querySelector("#fr-finance-content");
-    host.textContent = "Loading your Finance summary…";
-    try {
-      const data = await request("/api/finance/script/summary", "GET", null, token);
-      renderSummary(data);
-      setStatus("Connected to " + (data.torn_name || "your Torn account"), "success");
-    } catch (error) {
-      host.textContent = error.message;
-      if (/authorization expired|revoked/i.test(error.message)) {
-        await GM_deleteValue(TOKEN_KEY);
-        checkStatus();
-      }
+    host.hidden = false;
+    host.dataset.ready = "1";
+    panel.classList.add("workspace-open");
+    setStatus("Connected securely. Loading your Finance workspace…", "success");
+
+    let frame = host.querySelector("iframe");
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.title = "FR Finance accounting workspace";
+      frame.referrerPolicy = "no-referrer";
+      frame.src = DASHBOARD_URL + "?embedded=userscript";
+      frame.addEventListener("load", () => {
+        frame.contentWindow?.postMessage({ type: "FR_FINANCE_AUTH", token }, API_BASE);
+      });
+      host.replaceChildren(frame);
+    } else if (frame.contentWindow) {
+      frame.contentWindow.postMessage({ type: "FR_FINANCE_AUTH", token }, API_BASE);
     }
   }
 
@@ -668,7 +680,7 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 1.0.2 · Drag the round FR button anywhere</div>
+        <div class="fr-version">FR Financial Manager · 1.1.0 · Drag the round FR button anywhere</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
