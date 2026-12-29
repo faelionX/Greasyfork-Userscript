@@ -79,12 +79,12 @@
     #fr-finance-panel .fr-version{font-size:10px;color:#9e96a8;margin-top:12px;text-align:center}
     #fr-finance-panel a{color:#d5c0f4}
     @media(max-width:480px){#fr-finance-launcher{width:44px;height:44px}#fr-finance-panel{right:10px;bottom:76px;width:calc(100vw - 20px);max-height:calc(100vh - 92px)}#fr-finance-panel .fr-tx-title{max-width:185px}}
-    #fr-finance-panel.workspace-open{left:10px;top:10px;right:10px;bottom:10px;width:auto;height:auto;max-height:none;overflow:hidden;display:flex;flex-direction:column}
+    #fr-finance-panel.open.workspace-open{left:10px;top:10px;right:10px;bottom:10px;width:auto;height:auto;max-height:none;overflow:hidden;display:flex;flex-direction:column}
     #fr-finance-panel.workspace-open .fr-body{padding:0;overflow:hidden;flex:1;min-height:0}
     #fr-finance-panel.workspace-open #fr-finance-status,#fr-finance-panel.workspace-open #fr-finance-tabs,#fr-finance-panel.workspace-open #fr-finance-connect-form,#fr-finance-panel.workspace-open #fr-finance-settings,#fr-finance-panel.workspace-open .fr-foot,#fr-finance-panel.workspace-open .fr-version{display:none!important}
     #fr-finance-panel.workspace-open #fr-finance-content{display:block!important;height:100%;min-height:0}
     #fr-finance-panel.workspace-open #fr-finance-content iframe{display:block;width:100%;height:100%;border:0;background:#080808}
-    @media(max-width:480px){#fr-finance-panel.workspace-open{left:5px;top:5px;right:5px;bottom:5px;width:auto;max-height:none}}
+    @media(max-width:480px){#fr-finance-panel.open.workspace-open{left:5px;top:5px;right:5px;bottom:5px;width:auto;max-height:none}}
   `;
   document.head.appendChild(style);
 
