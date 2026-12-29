@@ -523,7 +523,7 @@
         connect.textContent = "Try again";
         keyInput.value = "";
       }
-    })
+    });
 
     let categories = [];
     try {
