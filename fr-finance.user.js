@@ -420,7 +420,6 @@
     mode.className = "fr-input";
     mode.innerHTML = '<option value="custom">Custom access (recommended)</option><option value="full_access">Full Access</option>';
     modeLabel.append(mode);
-    modeLabel.hidden = true;
     host.append(modeLabel);
 
     const categoryWrap = document.createElement("div");
@@ -473,7 +472,6 @@
     optionalNote.className = "fr-muted";
     optionalNote.textContent = "These are optional snapshots; your historical log import works without them.";
     optionalWrap.append(optionalNote);
-    optionalWrap.hidden = true;
     host.append(optionalWrap);
 
     const connect = document.createElement("button");
