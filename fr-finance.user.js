@@ -2,7 +2,8 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      1.1.2
+// @version      1.1.3
+// @history      1.1.3 - Load categories through the Finance catalogue; show Login before key connection and Overview after.
 // @history      1.1.2 - Load Torn log categories directly with an existing key; draggable, screen-bounded Finance panel.
 // @history      1.1.0 - Full FR Finance accounting workspace embedded inside Torn with secure in-memory device-token handoff.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
@@ -18,7 +19,6 @@
 // @grant        GM_setValue
 // @grant        GM_deleteValue
 // @connect      fr-bot-86a.pages.dev
-// @connect      api.torn.com
 // @noframes
 // ==/UserScript==
 
@@ -417,25 +417,19 @@
     categoryTitle.textContent = "Custom key creation categories";
     const categoryHelp = document.createElement("div");
     categoryHelp.className = "fr-muted";
-    categoryHelp.textContent = "The list is fetched directly from Torn using an active API key (basic access is enough). Choose up to 10 Finance categories, create the new Custom key, then replace the lookup key above with the new key before connecting.";
+    categoryHelp.textContent = "Choose up to 10 Finance categories for your Custom key. The official category list is loaded from FR Finance, so you do not need a separate Torn lookup key.";
     const categoryCount = document.createElement("div");
     categoryCount.className = "fr-muted";
     categoryCount.style.margin = "7px 0";
-    categoryCount.textContent = "Paste an active Torn API key above, then load the official category list. A basic key is enough for this lookup.";
+    categoryCount.textContent = "Load the official Finance category list. No extra Torn API permission is needed.";
     const loadCategoriesButton = document.createElement("button");
     loadCategoriesButton.type = "button";
     loadCategoriesButton.className = "fr-btn fr-secondary";
     loadCategoriesButton.style.cssText = "width:100%;margin:4px 0 9px";
-    loadCategoriesButton.textContent = "Load Finance categories from Torn";
-    const lookupKeyLink = document.createElement("a");
-    lookupKeyLink.href = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Finance%20Category%20Lookup&user=basic";
-    lookupKeyLink.target = "_blank";
-    lookupKeyLink.rel = "noopener noreferrer";
-    lookupKeyLink.textContent = "Need a lookup key? Create a basic-only key ↗";
-    lookupKeyLink.style.cssText = "display:inline-block;margin:2px 0 8px;font-size:10px";
+    loadCategoriesButton.textContent = "Load Finance categories";
     const categoryList = document.createElement("div");
     categoryList.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto";
-    categoryWrap.append(categoryTitle, categoryHelp, categoryCount, loadCategoriesButton, lookupKeyLink, categoryList);
+    categoryWrap.append(categoryTitle, categoryHelp, categoryCount, loadCategoriesButton, categoryList);
     host.append(categoryWrap);
 
     const optionalWrap = document.createElement("div");
@@ -594,47 +588,26 @@
       updateCreateLink();
     };
 
-    loadCategoriesButton.addEventListener("click", () => {
-      const key = keyInput.value.trim();
-      if (!key) {
-        categoryCount.textContent = "Enter an active Torn API key above first. The key is sent directly to Torn for this lookup.";
-        keyInput.focus();
-        return;
-      }
+    loadCategoriesButton.addEventListener("click", async () => {
       loadCategoriesButton.disabled = true;
       loadCategoriesButton.textContent = "Loading categories…";
-      categoryCount.textContent = "Contacting Torn directly…";
-      GM_xmlhttpRequest({
-        method: "GET",
-        url: "https://api.torn.com/v2/torn/logcategories?key=" + encodeURIComponent(key),
-        headers: { Accept: "application/json" },
-        timeout: 20000,
-        onload: response => {
-          try {
-            const data = JSON.parse(response.responseText || "{}");
-            if (response.status < 200 || response.status >= 300 || data.error) {
-              const detail = data.error && (data.error.error || data.error.message);
-              throw new Error(detail || ("Torn returned HTTP " + response.status));
-            }
-            renderCategoryRows(data.logcategories ?? data.categories ?? data.data ?? []);
-          } catch (error) {
-            categoryCount.textContent = "Could not load categories from Torn: " + error.message;
-          } finally {
-            loadCategoriesButton.disabled = false;
-            loadCategoriesButton.textContent = "Load Finance categories from Torn";
-          }
-        },
-        onerror: () => {
-          categoryCount.textContent = "Could not reach Torn. Check your connection and try again.";
-          loadCategoriesButton.disabled = false;
-          loadCategoriesButton.textContent = "Load Finance categories from Torn";
-        },
-        ontimeout: () => {
-          categoryCount.textContent = "Torn did not respond in time. Try again.";
-          loadCategoriesButton.disabled = false;
-          loadCategoriesButton.textContent = "Load Finance categories from Torn";
+      categoryCount.textContent = "Loading the official Finance category list…";
+      try {
+        const data = await request("/api/finance/catalog");
+        const categories = Array.isArray(data.categories) ? data.categories.map(row => ({
+          id: row.category_id,
+          name: row.name
+        })) : [];
+        renderCategoryRows(categories);
+        if (!categories.length) {
+          categoryCount.textContent = data.error || "The Finance category catalogue is not available yet. Please try again shortly.";
         }
-      });
+      } catch (error) {
+        categoryCount.textContent = "Could not load Finance categories: " + error.message;
+      } finally {
+        loadCategoriesButton.disabled = false;
+        loadCategoriesButton.textContent = "Load Finance categories";
+      }
     });
   }
 
@@ -648,10 +621,13 @@
       panel.classList.remove("workspace-open");
       const oldFrame = content.querySelector("iframe");
       if (oldFrame) oldFrame.remove();
-      tabs.hidden = true;
+      tabs.hidden = false;
+      tabs.querySelector('[data-fr-tab="overview"]').textContent = "Login";
+      tabs.querySelector('[data-fr-tab="settings"]').hidden = true;
       settings.hidden = true;
       content.dataset.ready = "";
       form.dataset.visible = "1";
+      selectTab("overview");
       await showConnectForm(message);
       return;
     }
@@ -659,6 +635,8 @@
       const data = await request("/api/finance/script/status", "GET", null, token);
       if (!data.authorized) throw new Error("Browser authorization is not active.");
       tabs.hidden = false;
+      tabs.querySelector('[data-fr-tab="overview"]').textContent = data.key_connected ? "Overview" : "Login";
+      tabs.querySelector('[data-fr-tab="settings"]').hidden = !data.key_connected;
       renderSettings(data);
       if (data.key_connected) {
         form.hidden = true;
@@ -802,8 +780,12 @@
       content.replaceChildren();
       content.hidden = true;
       content.dataset.ready = "";
-      panel.querySelector("#fr-finance-tabs").hidden = true;
+      const tabs = panel.querySelector("#fr-finance-tabs");
+      tabs.hidden = false;
+      tabs.querySelector('[data-fr-tab="overview"]').textContent = "Login";
+      tabs.querySelector('[data-fr-tab="settings"]').hidden = true;
       panel.querySelector("#fr-finance-settings").hidden = true;
+      selectTab("overview");
       await showConnectForm("This browser has been signed out. Connect again to authorize it.");
     } catch (error) {
       setStatus(error.message, "error");
@@ -835,7 +817,7 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 1.1.2 · Drag the FR button or panel header</div>
+        <div class="fr-version">FR Financial Manager · 1.1.3 · Drag the FR button or panel header</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
