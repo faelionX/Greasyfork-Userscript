@@ -2,8 +2,8 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      3.2.0
-// @history      3.2.0 - Add userscript Settings, key disconnect, browser sign-out, and live Torn key validity checks.
+// @version      1.0.2
+// @history      1.0.2 - FR Finance userscript baseline with direct key setup, Settings, key disconnect, browser sign-out, and live Torn key validity checks.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
@@ -668,7 +668,7 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 3.2.0 · Drag the round FR button anywhere</div>
+        <div class="fr-version">FR Financial Manager · 1.0.2 · Drag the round FR button anywhere</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
