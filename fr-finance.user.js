@@ -2,13 +2,13 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      3.0.1
-// @history      3.0.1 - Connect through the standalone Torn-authenticated FR Finance dashboard; no Discord login required.
+// @version      3.1.0
+// @history      3.1.0 - Add direct Torn-key onboarding inside Torn; device registration is automatic and shares the FR Finance backend.
 // @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
 // @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
 // @updateURL    https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
-// @description  Floating companion panel for the FR Financial Manager dashboard.
+// @description  FR Finance companion for Torn with direct key setup and a shared Finance account.
 // @match        https://www.torn.com/*
 // @match        https://torn.com/*
 // @run-at       document-idle
@@ -230,66 +230,239 @@
     }
   }
 
-  async function autoAuthorize() {
-    if (busy) return;
-    busy = true;
-    actionNode.disabled = true;
-    actionNode.textContent = "Connecting…";
-    setStatus("Connecting this browser to your signed-in FR Finance dashboard…");
-    try {
-      const result = await request("/api/finance/script/authorize", "POST", { device_name: DEVICE_NAME });
-      if (!result.token) throw new Error("FR did not issue a browser authorization token.");
-      await GM_setValue(TOKEN_KEY, result.token);
-      actionNode.textContent = "Connected";
-      setStatus("Browser linked securely to your FR Finance account.", "success");
-      await checkStatus();
-    } catch (error) {
-      setStatus(/401|unauthorized|login|session/i.test(error.message)
-        ? "Sign in to FR Finance in this same browser, then tap Retry connection."
-        : error.message, "error");
-      actionNode.textContent = "Retry connection";
-      actionNode.disabled = false;
-      actionNode.onclick = autoAuthorize;
-    } finally {
-      busy = false;
+  async function showConnectForm(message = "") {
+    const host = panel.querySelector("#fr-finance-connect-form");
+    const content = panel.querySelector("#fr-finance-content");
+    content.hidden = true;
+    host.hidden = false;
+    host.replaceChildren();
+    actionNode.hidden = true;
+    setStatus(message || "Connect your dedicated Torn API key directly from this panel.");
+
+    const title = document.createElement("div");
+    title.className = "fr-section";
+    const heading = document.createElement("b");
+    heading.textContent = "Connect your Torn API key";
+    title.append(heading);
+    host.append(title);
+
+    const keyLabel = document.createElement("label");
+    keyLabel.textContent = "Torn API key";
+    keyLabel.style.cssText = "display:block;margin:8px 0 5px;font-weight:650";
+    const keyInput = document.createElement("input");
+    keyInput.className = "fr-input";
+    keyInput.type = "password";
+    keyInput.autocomplete = "off";
+    keyInput.spellcheck = false;
+    keyInput.placeholder = "Paste your dedicated Torn API key";
+    keyInput.setAttribute("aria-label", "Torn API key");
+    keyLabel.append(keyInput);
+    host.append(keyLabel);
+
+    const createLink = document.createElement("a");
+    createLink.href = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=basic,log";
+    createLink.target = "_blank";
+    createLink.rel = "noopener noreferrer";
+    createLink.textContent = "Create FR Custom key ↗";
+    createLink.href = "#";
+    createLink.style.cssText = "display:inline-block;margin:4px 0 12px";
+    host.append(createLink);
+
+    const modeLabel = document.createElement("label");
+    modeLabel.textContent = "Key access";
+    modeLabel.style.cssText = "display:block;margin:4px 0 5px;font-weight:650";
+    const mode = document.createElement("select");
+    mode.className = "fr-input";
+    mode.innerHTML = '<option value="custom">Custom access (recommended)</option><option value="full_access">Full Access</option>';
+    modeLabel.append(mode);
+    host.append(modeLabel);
+
+    const categoryWrap = document.createElement("div");
+    categoryWrap.style.cssText = "margin-top:12px;padding:10px;border:1px solid #393142;border-radius:10px;background:#19151f";
+    const categoryTitle = document.createElement("div");
+    categoryTitle.style.cssText = "font-weight:700;margin-bottom:4px";
+    categoryTitle.textContent = "Torn log categories";
+    const categoryHelp = document.createElement("div");
+    categoryHelp.className = "fr-muted";
+    categoryHelp.textContent = "Select the same categories when creating your Custom key (maximum 10).";
+    const categoryCount = document.createElement("div");
+    categoryCount.className = "fr-muted";
+    categoryCount.style.margin = "7px 0";
+    categoryCount.textContent = "Loading categories…";
+    const categoryList = document.createElement("div");
+    categoryList.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto";
+    categoryWrap.append(categoryTitle, categoryHelp, categoryCount, categoryList);
+    host.append(categoryWrap);
+
+    const optionalWrap = document.createElement("div");
+    optionalWrap.style.cssText = "margin-top:12px;padding:10px;border:1px solid #393142;border-radius:10px;background:#19151f";
+    const optionalTitle = document.createElement("div");
+    optionalTitle.style.cssText = "font-weight:700;margin-bottom:6px";
+    optionalTitle.textContent = "Optional live balances and holdings";
+    optionalWrap.append(optionalTitle);
+    const optionalChoices = [
+      ["money", "Current money balances"],
+      ["stocks", "Current stock holdings"],
+      ["properties", "Owned properties"]
+    ];
+    const optionalInputs = {};
+    for (const [value, labelText] of optionalChoices) {
+      const label = document.createElement("label");
+      label.style.cssText = "display:flex;align-items:center;gap:7px;margin:7px 0";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = value;
+      checkbox.checked = mode.value === "full_access";
+      optionalInputs[value] = checkbox;
+      label.append(checkbox, document.createTextNode(labelText));
+      optionalWrap.append(label);
     }
+    const optionalNote = document.createElement("div");
+    optionalNote.className = "fr-muted";
+    optionalNote.textContent = "These are optional snapshots; your historical log import works without them.";
+    optionalWrap.append(optionalNote);
+    host.append(optionalWrap);
+
+    const connect = document.createElement("button");
+    connect.type = "button";
+    connect.className = "fr-btn";
+    connect.style.cssText = "width:100%;margin-top:12px";
+    connect.textContent = "Validate key & connect";
+    host.append(connect);
+
+    let categories = [];
+    try {
+      const result = await request("/api/finance/catalog");
+      categories = Array.isArray(result.categories) ? result.categories : [];
+      if (!categories.length) throw new Error("No Finance log categories are available yet.");
+      categoryList.replaceChildren();
+      for (const row of categories) {
+        const label = document.createElement("label");
+        label.style.cssText = "display:flex;align-items:flex-start;gap:6px;padding:5px 2px";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = String(row.category_id);
+        checkbox.addEventListener("change", () => {
+          const selected = categoryList.querySelectorAll('input[type="checkbox"]:checked');
+          if (selected.length > 10) {
+            checkbox.checked = false;
+            setStatus("Custom keys can include up to 10 categories.", "error");
+          }
+          const count = categoryList.querySelectorAll('input[type="checkbox"]:checked').length;
+          categoryCount.textContent = count + " of 10 selected";
+          categoryList.querySelectorAll('input[type="checkbox"]').forEach(input => {
+            input.disabled = !input.checked && count >= 10;
+          updateCreateLink();
+          });
+        });
+        const textNode = document.createElement("span");
+        textNode.textContent = row.name;
+        label.append(checkbox, textNode);
+        categoryList.append(label);
+      }
+      categoryCount.textContent = "0 of 10 selected";
+    } catch (error) {
+      categoryCount.textContent = error.message;
+    }
+
+    const updateCreateLink = () => {
+      const custom = mode.value === "custom";
+      const ids = [...categoryList.querySelectorAll('input[type="checkbox"]:checked')].map(input => Number(input.value)).sort((a,b) => a-b);
+      if (custom && !ids.length) {
+        createLink.href = "#";
+        createLink.setAttribute("aria-disabled", "true");
+        createLink.textContent = "Select categories to create Custom key";
+        return;
+      }
+      const selections = ["basic", "log"];
+      for (const name of ["money", "stocks", "properties"]) if (optionalInputs[name].checked) selections.push(name);
+      createLink.href = custom
+        ? "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=" + selections.join(",") + "&logIds=" + ids.join(",")
+        : "https://www.torn.com/preferences.php#tab=api?&step=addNewKey&title=FR%20Financial%20Manager&type=4";
+      createLink.setAttribute("aria-disabled", "false");
+      createLink.textContent = custom ? "Create FR Custom key ↗" : "Create FR Full Access key ↗";
+    };
+
+    const syncMode = () => {
+      const custom = mode.value === "custom";
+      categoryWrap.hidden = !custom;
+      for (const checkbox of Object.values(optionalInputs)) {
+        checkbox.disabled = mode.value === "full_access";
+        if (mode.value === "full_access") checkbox.checked = true;
+      }
+    };
+    mode.addEventListener("change", () => { syncMode(); updateCreateLink(); });
+    for (const checkbox of Object.values(optionalInputs)) checkbox.addEventListener("change", updateCreateLink);
+    syncMode();
+    updateCreateLink();
+
+    connect.addEventListener("click", async () => {
+      const key = keyInput.value.trim();
+      if (!key) {
+        setStatus("Enter your Torn API key first.", "error");
+        keyInput.focus();
+        return;
+      }
+      const selected = [...categoryList.querySelectorAll('input[type="checkbox"]:checked')]
+        .map(input => Number(input.value));
+      if (mode.value === "custom" && (!selected.length || selected.length > 10)) {
+        setStatus("Select between 1 and 10 log categories.", "error");
+        return;
+      }
+      keyInput.value = "";
+      connect.disabled = true;
+      connect.textContent = "Validating with Torn…";
+      setStatus("Validating your key and registering this browser securely…");
+      try {
+        const existingToken = await GM_getValue(TOKEN_KEY, "");
+        const dataSelections = Object.entries(optionalInputs)
+          .filter(([name, input]) => input.checked && !input.disabled)
+          .map(([name]) => name);
+        const result = await request("/api/finance/script/connect", "POST", {
+          key,
+          mode: mode.value,
+          category_ids: mode.value === "custom" ? selected : [],
+          data_selections: dataSelections,
+          device_token: existingToken || ""
+        });
+        if (!result.token) throw new Error("FR Finance did not return a device authorization token.");
+        await GM_setValue(TOKEN_KEY, result.token);
+        host.hidden = true;
+        setStatus("Connected to " + (result.torn_name || "your Torn account") + ". This browser is registered automatically.", "success");
+        await checkStatus();
+      } catch (error) {
+        setStatus(error.message, "error");
+        connect.disabled = false;
+        connect.textContent = "Try again";
+        keyInput.value = "";
+      }
+    });
   }
 
   async function checkStatus() {
     const token = await GM_getValue(TOKEN_KEY, "");
     const content = panel.querySelector("#fr-finance-content");
+    const form = panel.querySelector("#fr-finance-connect-form");
     if (!token) {
-      content.hidden = true;
-      setStatus("Checking your FR Finance session…");
-      await autoAuthorize();
+      await showConnectForm();
       return;
     }
     try {
       const data = await request("/api/finance/script/status", "GET", null, token);
       if (!data.authorized) throw new Error("Browser authorization is not active.");
       if (data.key_connected) {
+        form.hidden = true;
         content.hidden = false;
         actionNode.hidden = true;
         await loadSummary();
       } else {
-        content.hidden = true;
-        actionNode.hidden = false;
-        actionNode.textContent = "Open FR Finance";
-        actionNode.disabled = false;
-        actionNode.onclick = () => window.open(DASHBOARD_URL, "_blank", "noopener");
-        setStatus("Sign in to FR Finance with your dedicated Torn API key. This browser will connect automatically.");
+        await showConnectForm("Your browser is registered. Enter your Torn API key to connect Finance.");
       }
     } catch (error) {
       await GM_deleteValue(TOKEN_KEY);
-      content.hidden = true;
-      actionNode.hidden = false;
-      setStatus(error.message + " Sign in to FR Finance and reconnect.", "error");
-      actionNode.textContent = "Retry connection";
-      actionNode.disabled = false;
-      actionNode.onclick = autoAuthorize;
+      await showConnectForm(error.message + " Connect again to register this browser.");
     }
   }
-
 
   async function restoreLauncherPosition() {
     const pos = await GM_getValue(POSITION_KEY, null);
@@ -351,26 +524,24 @@
       <div class="fr-head"><b>FR Finance</b><button class="fr-close" type="button" aria-label="Close">×</button></div>
       <div class="fr-body">
         <div id="fr-finance-status" class="fr-state">Checking your FR Finance session…</div>
-        <button id="fr-finance-action" class="fr-btn" type="button" style="width:100%;margin-top:10px">Connect</button>
+        <button id="fr-finance-action" class="fr-btn" type="button" style="display:none">Connect</button>
+        <div id="fr-finance-connect-form"></div>
         <div id="fr-finance-content" hidden></div>
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 3.0.1 · Drag the round FR button anywhere</div>
+        <div class="fr-version">FR Financial Manager · 3.1.0 · Drag the round FR button anywhere</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
     panel.querySelector(".fr-close").addEventListener("click", () => panel.classList.remove("open"));
-    actionNode.onclick = autoAuthorize;
     document.body.append(launcher, panel);
     attachDragging();
     restoreLauncherPosition();
   }
 
   async function initialize() {
-    const existingToken = await GM_getValue(TOKEN_KEY, "");
-    if (existingToken) await checkStatus();
-    else await autoAuthorize();
+    await checkStatus();
   }
 
   buildPanel();
