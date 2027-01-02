@@ -2,7 +2,7 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      1.2.2
+// @version      1.2.3
 // @license      GPL-3.0-only
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
 // @updateURL    https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
@@ -297,8 +297,14 @@
       frame.referrerPolicy = "no-referrer";
       frame.src = DASHBOARD_URL + "?embedded=userscript";
       frame.addEventListener("load", () => {
-        frame.contentWindow?.postMessage({ type: "FR_FINANCE_AUTH", token }, API_BASE);
+        const sendAuth=()=>frame.contentWindow?.postMessage({ type: "FR_FINANCE_AUTH", token }, API_BASE);
+        sendAuth();
+        // Re-send after the iframe's scripts initialize; the child also emits
+        // FR_FINANCE_READY, so either side of the load race can complete auth.
+        window.setTimeout(sendAuth, 350);
+        window.setTimeout(sendAuth, 1200);
       });
+      frame.addEventListener("error", () => setStatus("Finance dashboard could not be loaded. Open the full dashboard link to retry.", "error"));
       host.replaceChildren(frame);
     } else if (frame.contentWindow) {
       frame.contentWindow.postMessage({ type: "FR_FINANCE_AUTH", token }, API_BASE);
