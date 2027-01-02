@@ -467,11 +467,6 @@
     logDetails.append(categoryWrap);
     host.append(logDetails);
 
-    const requiredAccess = document.createElement("div");
-    requiredAccess.className = "fr-required-access";
-    requiredAccess.innerHTML = "<b>Required permissions</b><span>Basic account · All activity logs · Current money balances · Stock holdings · Owned properties</span><small>FR Finance uses these permissions automatically. No separate selections are needed.</small>";
-    host.append(requiredAccess);
-
     const connect = document.createElement("button");
     connect.type = "button";
     connect.className = "fr-btn";
