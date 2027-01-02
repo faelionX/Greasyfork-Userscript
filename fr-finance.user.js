@@ -480,7 +480,7 @@
       const base = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=" + selections.join(",");
       createLink.href = ids.length ? base + "&logIds=" + ids.join(",") : base;
       createLink.setAttribute("aria-disabled", "false");
-      createLink.textContent = ids.length ? "Create restricted FR Custom key ↗" : "Create FR Custom key · all logs ↗";
+      createLink.textContent = "Create FR Custom key ↗";
     };
     updateCreateLink();
 
