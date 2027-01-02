@@ -145,7 +145,10 @@
             const allowed = header("Allow");
             const diagnostic = [trace, allowed ? "Allowed: " + allowed : ""].filter(Boolean).join(" · ");
             const base = data.error || data.message || ("Request failed (" + response.status + ")");
-            reject(new Error(base + (diagnostic ? " [" + diagnostic + "]" : "")));
+            const error = new Error(base + (diagnostic ? " [" + diagnostic + "]" : ""));
+            error.status = response.status;
+            error.response = data;
+            reject(error);
           }
         },
         onerror: () => reject(new Error("Could not reach the FR service.")),
@@ -659,14 +662,21 @@
       }
       selectTab("overview");
     } catch (error) {
-      await GM_deleteValue(TOKEN_KEY);
-      panel.classList.remove("workspace-open");
-      const oldFrame = content.querySelector("iframe");
-      if (oldFrame) oldFrame.remove();
-      tabs.hidden = true;
-      settings.hidden = true;
-      content.dataset.ready = "";
-      await showConnectForm(error.message + " Connect again to authorize this browser.");
+      // Only a definitive 401 means this device token is invalid. A 405,
+      // 5xx, proxy outage or timeout must never erase a still-valid token.
+      if (Number(error?.status) === 401) {
+        await GM_deleteValue(TOKEN_KEY);
+        panel.classList.remove("workspace-open");
+        const oldFrame = content.querySelector("iframe");
+        if (oldFrame) oldFrame.remove();
+        tabs.hidden = true;
+        settings.hidden = true;
+        content.dataset.ready = "";
+        await showConnectForm(error.message + " Connect again to authorize this browser.");
+      } else {
+        setStatus("Could not verify this browser right now: " + error.message +
+          ". Your saved authorization was kept. Retry when the FR service is available.", "error");
+      }
     }
   }
 
