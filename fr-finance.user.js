@@ -2,16 +2,11 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      1.1.4
-// @history      1.1.4 - Edge-dockable FR launcher with tap-to-restore and remembered parked side.
-// @history      1.1.3 - Load categories through the Finance catalogue; show Login before key connection and Overview after.
-// @history      1.1.2 - Load Torn log categories directly with an existing key; draggable, screen-bounded Finance panel.
-// @history      1.1.0 - Full FR Finance accounting workspace embedded inside Torn with secure in-memory device-token handoff.
-// @history      0.6.1 - Improved secure dashboard-session linking and connection recovery.
-// @history      0.4.1 - Set FR Finance Manager namespace and Faelion author metadata.
+// @version      1.2.0
+// @license      GPL-3.0-only
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
 // @updateURL    https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
-// @description  FR Finance companion for Torn with direct key setup and a shared Finance account.
+// @description  FR Finance companion for Torn with a draggable launcher and local-first accounting workspace.
 // @match        https://www.torn.com/*
 // @match        https://torn.com/*
 // @run-at       document-idle
@@ -90,6 +85,26 @@
     #fr-finance-panel .fr-note{font-size:10px;line-height:1.45;margin-top:9px}
     #fr-finance-panel .fr-version{font-size:10px;color:#9e96a8;margin-top:12px;text-align:center}
     #fr-finance-panel a{color:#d5c0f4}
+    #fr-finance-panel{background:linear-gradient(155deg,#15121b 0%,#0d0c12 58%,#111019 100%);border:1px solid #514064;border-radius:18px;box-shadow:0 24px 75px #000d,0 0 0 1px #c39aff12;backdrop-filter:blur(18px)}
+    #fr-finance-launcher{width:50px;height:50px;border:1px solid #b18be8;background:radial-gradient(circle at 30% 20%,#604a7b 0%,#251b34 48%,#0a0810 100%);color:#eadbff;box-shadow:inset 0 1px 4px #ffffff40,0 8px 26px #000c,0 0 0 4px #a879d21a}
+    #fr-finance-panel .fr-head{padding:15px 17px;background:linear-gradient(110deg,#281e36,#17131f 72%);border-bottom:1px solid #41334f}
+    #fr-finance-panel .fr-head b{font-size:14px;letter-spacing:.03em}
+    #fr-finance-panel .fr-body{padding:16px}
+    #fr-finance-panel .fr-state,#fr-finance-panel .fr-setting{background:#17141e;border-color:#383044}
+    #fr-finance-panel .fr-btn{background:linear-gradient(135deg,#9364c8,#68449b);border-color:#a77bd8;border-radius:10px;box-shadow:0 4px 14px #0004}
+    #fr-finance-panel .fr-secondary{background:#211b2b;border-color:#514261;box-shadow:none}
+    #fr-finance-panel .fr-input{background:#0b0910;border-color:#484052;border-radius:10px;min-height:42px}
+    #fr-finance-panel .fr-log-restrictions{margin-top:12px;border:1px solid #3b3347;border-radius:11px;background:#15121b;padding:11px}
+    #fr-finance-panel .fr-log-restrictions summary{cursor:pointer;font-weight:700;color:#d9c5f5;list-style:none}
+    #fr-finance-panel .fr-log-restrictions summary::-webkit-details-marker{display:none}
+    #fr-finance-panel .fr-log-restrictions summary:after{content:"＋";float:right;color:#b99adf}
+    #fr-finance-panel .fr-log-restrictions[open] summary:after{content:"−"}
+    #fr-finance-panel .fr-required-access{display:grid;gap:5px;margin-top:12px;padding:12px;border:1px solid #514261;border-radius:11px;background:linear-gradient(135deg,#211a2c,#17131f)}
+    #fr-finance-panel .fr-required-access b{font-size:11px;color:#e5d4fa}
+    #fr-finance-panel .fr-required-access span{font-size:11px;color:#e5dfed;line-height:1.55}
+    #fr-finance-panel .fr-required-access small{font-size:10px;color:#a9a0b5}
+    #fr-finance-panel button:focus-visible,#fr-finance-panel a:focus-visible,#fr-finance-panel input:focus-visible{outline:2px solid #c59aff;outline-offset:2px}
+
     @media(max-width:480px){#fr-finance-launcher{width:44px;height:44px}#fr-finance-panel{right:10px;bottom:76px;width:calc(100vw - 20px);max-height:calc(100vh - 92px)}#fr-finance-panel .fr-tx-title{max-width:185px}}
     #fr-finance-panel.open.workspace-open{left:10px;top:10px;right:10px;bottom:10px;width:auto;height:auto;max-height:none;overflow:hidden;display:flex;flex-direction:column}
     #fr-finance-panel.workspace-open .fr-body{padding:0;overflow:hidden;flex:1;min-height:0}
@@ -409,7 +424,7 @@
     keyInput.type = "password";
     keyInput.autocomplete = "off";
     keyInput.spellcheck = false;
-    keyInput.placeholder = "Paste your dedicated Torn API key";
+    keyInput.placeholder = "Paste your FR Custom API key";
     keyInput.setAttribute("aria-label", "Torn API key");
     keyLabel.append(keyInput);
     host.append(keyLabel);
@@ -422,27 +437,25 @@
     createLink.style.cssText = "display:inline-block;margin:4px 0 12px";
     host.append(createLink);
 
-    const modeLabel = document.createElement("label");
-    modeLabel.textContent = "Key access";
-    modeLabel.style.cssText = "display:block;margin:4px 0 5px;font-weight:650";
-    const mode = document.createElement("select");
-    mode.className = "fr-input";
-    mode.innerHTML = '<option value="custom">Custom access (recommended)</option><option value="full_access">Full Access</option>';
-    modeLabel.append(mode);
-    host.append(modeLabel);
+    const mode = { value: "custom" };
 
+    const logDetails = document.createElement("details");
+    logDetails.className = "fr-log-restrictions";
+    const logSummary = document.createElement("summary");
+    logSummary.textContent = "Restrict log categories (optional)";
+    logDetails.append(logSummary);
     const categoryWrap = document.createElement("div");
-    categoryWrap.style.cssText = "margin-top:12px;padding:10px;border:1px solid #393142;border-radius:10px;background:#19151f";
+    categoryWrap.style.cssText = "margin-top:10px;padding:10px;border:1px solid #393142;border-radius:10px;background:#19151f";
     const categoryTitle = document.createElement("div");
     categoryTitle.style.cssText = "font-weight:700;margin-bottom:4px";
     categoryTitle.textContent = "Custom key creation categories";
     const categoryHelp = document.createElement("div");
     categoryHelp.className = "fr-muted";
-    categoryHelp.textContent = "Choose up to 10 Finance categories for your Custom key. The official category list is loaded from FR Finance, so you do not need a separate Torn lookup key.";
+    categoryHelp.textContent = "By default, FR requests all available log categories and types. Open this section only if you want to restrict access to selected categories (maximum 10).";
     const categoryCount = document.createElement("div");
     categoryCount.className = "fr-muted";
     categoryCount.style.margin = "7px 0";
-    categoryCount.textContent = "Load the official Finance category list. No extra Torn API permission is needed.";
+    categoryCount.textContent = "All logs are enabled by default. Load the catalogue only if you want to restrict them.";
     const loadCategoriesButton = document.createElement("button");
     loadCategoriesButton.type = "button";
     loadCategoriesButton.className = "fr-btn fr-secondary";
@@ -451,73 +464,29 @@
     const categoryList = document.createElement("div");
     categoryList.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto";
     categoryWrap.append(categoryTitle, categoryHelp, categoryCount, loadCategoriesButton, categoryList);
-    host.append(categoryWrap);
+    logDetails.append(categoryWrap);
+    host.append(logDetails);
 
-    const optionalWrap = document.createElement("div");
-    optionalWrap.style.cssText = "margin-top:12px;padding:10px;border:1px solid #393142;border-radius:10px;background:#19151f";
-    const optionalTitle = document.createElement("div");
-    optionalTitle.style.cssText = "font-weight:700;margin-bottom:6px";
-    optionalTitle.textContent = "Optional live balances and holdings";
-    optionalWrap.append(optionalTitle);
-    const optionalChoices = [
-      ["money", "Current money balances"],
-      ["stocks", "Current stock holdings"],
-      ["properties", "Owned properties"]
-    ];
-    const optionalInputs = {};
-    for (const [value, labelText] of optionalChoices) {
-      const label = document.createElement("label");
-      label.style.cssText = "display:flex;align-items:center;gap:7px;margin:7px 0";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.value = value;
-      checkbox.checked = mode.value === "full_access";
-      optionalInputs[value] = checkbox;
-      label.append(checkbox, document.createTextNode(labelText));
-      optionalWrap.append(label);
-    }
-    const optionalNote = document.createElement("div");
-    optionalNote.className = "fr-muted";
-    optionalNote.textContent = "These are optional snapshots; your historical log import works without them.";
-    optionalWrap.append(optionalNote);
-    host.append(optionalWrap);
+    const requiredAccess = document.createElement("div");
+    requiredAccess.className = "fr-required-access";
+    requiredAccess.innerHTML = "<b>Required permissions</b><span>Basic account · All activity logs · Current money balances · Stock holdings · Owned properties</span><small>FR Finance uses these permissions automatically. No separate selections are needed.</small>";
+    host.append(requiredAccess);
 
     const connect = document.createElement("button");
     connect.type = "button";
     connect.className = "fr-btn";
     connect.style.cssText = "width:100%;margin-top:12px";
-    connect.textContent = "Validate key & connect";
+    connect.textContent = "Validate & connect";
     host.append(connect);
 
     const updateCreateLink = () => {
-      const custom = mode.value === "custom";
       const ids = [...categoryList.querySelectorAll('input[type="checkbox"]:checked')].map(input => Number(input.value)).sort((a,b) => a-b);
-      if (custom && !ids.length) {
-        createLink.href = "#";
-        createLink.setAttribute("aria-disabled", "true");
-        createLink.textContent = "Select categories to create Custom key";
-        return;
-      }
-      const selections = ["basic", "log"];
-      for (const name of ["money", "stocks", "properties"]) if (optionalInputs[name].checked) selections.push(name);
-      createLink.href = custom
-        ? "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=" + selections.join(",") + "&logIds=" + ids.join(",")
-        : "https://www.torn.com/preferences.php#tab=api?&step=addNewKey&title=FR%20Financial%20Manager&type=4";
+      const selections = ["basic", "log", "money", "stocks", "properties"];
+      const base = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=" + selections.join(",");
+      createLink.href = ids.length ? base + "&logIds=" + ids.join(",") : base;
       createLink.setAttribute("aria-disabled", "false");
-      createLink.textContent = custom ? "Create FR Custom key ↗" : "Create FR Full Access key ↗";
+      createLink.textContent = ids.length ? "Create restricted FR Custom key ↗" : "Create FR Custom key · all logs ↗";
     };
-
-    const syncMode = () => {
-      const custom = mode.value === "custom";
-      categoryWrap.hidden = !custom;
-      for (const checkbox of Object.values(optionalInputs)) {
-        checkbox.disabled = mode.value === "full_access";
-        if (mode.value === "full_access") checkbox.checked = true;
-      }
-    };
-    mode.addEventListener("change", () => { syncMode(); updateCreateLink(); });
-    for (const checkbox of Object.values(optionalInputs)) checkbox.addEventListener("change", updateCreateLink);
-    syncMode();
     updateCreateLink();
 
     connect.addEventListener("click", async () => {
@@ -533,12 +502,10 @@
       setStatus("Validating your key and registering this browser securely…");
       try {
         const existingToken = await GM_getValue(TOKEN_KEY, "");
-        const dataSelections = Object.entries(optionalInputs)
-          .filter(([name, input]) => input.checked && !input.disabled)
-          .map(([name]) => name);
+        const dataSelections = ["money", "stocks", "properties"];
         const result = await request("/api/finance/script/connect", "POST", {
           key,
-          mode: mode.value,
+          mode: "custom",
           data_selections: dataSelections,
           device_token: existingToken || ""
         });
@@ -865,7 +832,7 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 1.1.4 · Drag to move; dock at either edge to park</div>
+        <div class="fr-version">FR Finance · v1.2.0 · Drag to move · Tap to open</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
