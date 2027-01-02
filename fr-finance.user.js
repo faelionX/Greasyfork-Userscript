@@ -2,7 +2,7 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      1.2.0
+// @version      1.2.1
 // @license      GPL-3.0-only
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
 // @updateURL    https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
@@ -14,6 +14,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
+// @grant        GM_openInTab
 // @connect      fr-bot-86a.pages.dev
 // @noframes
 // ==/UserScript==
@@ -267,6 +268,15 @@
     foot.append(refresh);host.append(foot);
   }
 
+  async function openSignedDashboard(token, active = true) {
+    const handoff = await request("/api/finance/script/session-handoff", "POST", {}, token);
+    if (!handoff.code) throw new Error("The secure dashboard sign-in code was not created.");
+    return GM_openInTab(
+      DASHBOARD_URL + "#finance_handoff=" + encodeURIComponent(handoff.code),
+      { active, insert: true }
+    );
+  }
+
   async function loadSummary() {
     const token = await GM_getValue(TOKEN_KEY, "");
     if (!token) return;
@@ -433,7 +443,7 @@
     createLink.href = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=basic,log";
     createLink.target = "_blank";
     createLink.rel = "noopener noreferrer";
-    createLink.textContent = "Create FR Custom key ↗";
+    createLink.textContent = "Create key ↗";
     createLink.style.cssText = "display:inline-block;margin:4px 0 12px";
     host.append(createLink);
 
@@ -480,7 +490,7 @@
       const base = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=" + selections.join(",");
       createLink.href = ids.length ? base + "&logIds=" + ids.join(",") : base;
       createLink.setAttribute("aria-disabled", "false");
-      createLink.textContent = ids.length ? "Create restricted FR Custom key ↗" : "Create FR Custom key · all logs ↗";
+      createLink.textContent = "Create key ↗";
     };
     updateCreateLink();
 
@@ -506,6 +516,9 @@
         });
         if (!result.token) throw new Error("FR Finance did not return a device authorization token.");
         await GM_setValue(TOKEN_KEY, result.token);
+        // Establish the first-party HttpOnly dashboard cookie in a background tab
+        // so opening /finance manually later uses the same signed-in browser session.
+        try { await openSignedDashboard(result.token, false); } catch (_) {}
         host.hidden = true;
         setStatus("Connected to " + (result.torn_name || "your Torn account") + ". This browser is registered automatically.", "success");
         await checkStatus();
@@ -827,7 +840,7 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Finance · v1.2.0 · Drag to move · Tap to open</div>
+        <div class="fr-version">FR Finance · v1.2.1 · Drag to move · Tap to open</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
@@ -836,6 +849,24 @@
     });
     panel.querySelector(".fr-close[aria-label='Close']").addEventListener("click", () => panel.classList.remove("open"));
     panel.querySelector("#fr-finance-browser-signout").addEventListener("click", signOutThisBrowser);
+    window.addEventListener("message", async event => {
+      if (event.origin !== API_BASE || !event.data || event.data.type !== "FR_FINANCE_READY") return;
+      const frame = panel.querySelector("#fr-finance-content iframe");
+      if (!frame || event.source !== frame.contentWindow) return;
+      const token = await GM_getValue(TOKEN_KEY, "");
+      if (token) frame.contentWindow.postMessage({ type: "FR_FINANCE_AUTH", token }, API_BASE);
+    });
+    const dashboardLink = panel.querySelector(".fr-foot a");
+    dashboardLink?.addEventListener("click", async event => {
+      event.preventDefault();
+      try {
+        const token = await GM_getValue(TOKEN_KEY, "");
+        if (!token) throw new Error("Connect your browser first.");
+        await openSignedDashboard(token, true);
+      } catch (error) {
+        setStatus(error.message || "Could not open the signed-in dashboard.", "error");
+      }
+    });
     document.body.append(launcher, panel);
     attachDragging();
     restoreLauncherPosition();
