@@ -443,7 +443,7 @@
     createLink.href = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=basic,log";
     createLink.target = "_blank";
     createLink.rel = "noopener noreferrer";
-    createLink.textContent = "Create FR Custom key ↗";
+    createLink.textContent = "Create key ↗";
     createLink.style.cssText = "display:inline-block;margin:4px 0 12px";
     host.append(createLink);
 
@@ -490,7 +490,7 @@
       const base = "https://www.torn.com/preferences.php#tab=api?step=addNewKey&title=FR%20Financial%20Manager&user=" + selections.join(",");
       createLink.href = ids.length ? base + "&logIds=" + ids.join(",") : base;
       createLink.setAttribute("aria-disabled", "false");
-      createLink.textContent = "Create FR Custom key ↗";
+      createLink.textContent = "Create key ↗";
     };
     updateCreateLink();
 
