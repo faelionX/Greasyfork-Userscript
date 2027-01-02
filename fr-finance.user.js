@@ -2,7 +2,7 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      1.2.1
+// @version      1.2.2
 // @license      GPL-3.0-only
 // @downloadURL  https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
 // @updateURL    https://raw.githubusercontent.com/faelionX/Greasyfork-Userscript/main/fr-finance.user.js
@@ -283,7 +283,7 @@
     const host = panel.querySelector("#fr-finance-content");
     host.hidden = false;
     host.dataset.ready = "1";
-    panel.classList.add("workspace-open");
+    panel.classList.add("open", "workspace-open");
     setStatus("Connected securely. Loading your Finance workspace…", "success");
 
     let frame = host.querySelector("iframe");
@@ -840,7 +840,7 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Finance · v1.2.1 · Drag to move · Tap to open</div>
+        <div class="fr-version">FR Finance · v1.2.2 · Drag to move · Tap to open</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
