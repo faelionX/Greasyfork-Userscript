@@ -2,7 +2,8 @@
 // @name         FR Financial Manager
 // @namespace    FR Finance Manager
 // @author       Faelion
-// @version      1.1.3
+// @version      1.1.4
+// @history      1.1.4 - Edge-dockable FR launcher with tap-to-restore and remembered parked side.
 // @history      1.1.3 - Load categories through the Finance catalogue; show Login before key connection and Overview after.
 // @history      1.1.2 - Load Torn log categories directly with an existing key; draggable, screen-bounded Finance panel.
 // @history      1.1.0 - Full FR Finance accounting workspace embedded inside Torn with secure in-memory device-token handoff.
@@ -28,6 +29,7 @@
   const API_BASE = "https://fr-bot-86a.pages.dev";
   const TOKEN_KEY = "frFinanceDeviceToken";
   const POSITION_KEY = "frFinanceLauncherPosition";
+  const PARKED_PEEK = 10;
   const PANEL_POSITION_KEY = "frFinancePanelPosition";
   const DEVICE_NAME = "Torn browser userscript";
   const DASHBOARD_URL = "https://fr-bot-86a.pages.dev/finance.html";
@@ -38,7 +40,11 @@
 
   const style = document.createElement("style");
   style.textContent = `
-    #fr-finance-launcher{position:fixed;right:18px;bottom:18px;z-index:2147483000;width:46px;height:46px;border:1px solid #8e62d2;border-radius:50%;background:radial-gradient(circle at 32% 20%,#36303f 0%,#17131d 42%,#050506 78%);color:#d8b8ff;display:grid;place-items:center;padding:0;font:900 14px/1 system-ui,sans-serif;letter-spacing:-.09em;text-shadow:0 0 7px #c18cff,0 1px 0 #fff8;box-shadow:inset 0 2px 5px #ffffff30,inset 0 -5px 9px #000,0 5px 18px #000b,0 0 0 2px #8c5bd044;cursor:grab;touch-action:none;user-select:none}
+    #fr-finance-launcher{position:fixed;right:18px;bottom:18px;z-index:2147483000;width:46px;height:46px;border:1px solid #8e62d2;border-radius:50%;background:radial-gradient(circle at 32% 20%,#36303f 0%,#17131d 42%,#050506 78%);color:#d8b8ff;display:grid;place-items:center;padding:0;font:900 14px/1 system-ui,sans-serif;letter-spacing:-.09em;text-shadow:0 0 7px #c18cff,0 1px 0 #fff8;box-shadow:inset 0 2px 5px #ffffff30,inset 0 -5px 9px #000,0 5px 18px #000b,0 0 0 2px #8c5bd044;cursor:grab;touch-action:none;user-select:none;transition:transform .2s ease,box-shadow .2s ease}
+    #fr-finance-launcher.parked-right{transform:translateX(calc(100% - 10px))}
+    #fr-finance-launcher.parked-left{transform:translateX(calc(-100% + 10px))}
+    #fr-finance-launcher.parked-right:active{transform:translateX(calc(100% - 10px)) scale(.96)}
+    #fr-finance-launcher.parked-left:active{transform:translateX(calc(-100% + 10px)) scale(.96)}
     #fr-finance-launcher:active{cursor:grabbing;transform:scale(.96)}
     #fr-finance-panel{position:fixed;right:18px;bottom:88px;z-index:2147483000;width:min(365px,calc(100vw - 24px));max-height:min(610px,calc(100vh - 110px));overflow:auto;background:#111016;color:#f4f0fa;border:1px solid #40354d;border-radius:16px;box-shadow:0 18px 60px #000c;font:12px/1.5 system-ui,sans-serif;display:none}
     #fr-finance-panel *{box-sizing:border-box}
@@ -688,22 +694,41 @@
     }
   }
 
+  function applyLauncherPosition(x, y, parkedSide = "") {
+    const size = launcher.offsetWidth || 46;
+    const safeX = parkedSide === "left" ? 0 : parkedSide === "right"
+      ? Math.max(0, window.innerWidth - size)
+      : Math.max(6, Math.min(window.innerWidth - size - 6, x));
+    const safeY = Math.max(6, Math.min(window.innerHeight - size - 6, y));
+    launcher.style.left = safeX + "px";
+    launcher.style.top = safeY + "px";
+    launcher.style.right = "auto";
+    launcher.style.bottom = "auto";
+    launcher.classList.toggle("parked-left", parkedSide === "left");
+    launcher.classList.toggle("parked-right", parkedSide === "right");
+    return { x: safeX, y: safeY, parkedSide: parkedSide || "" };
+  }
+
+  async function saveLauncherPosition(x, y, parkedSide = "") {
+    const saved = applyLauncherPosition(x, y, parkedSide);
+    await GM_setValue(POSITION_KEY, saved);
+  }
+
   async function restoreLauncherPosition() {
     const pos = await GM_getValue(POSITION_KEY, null);
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
-    const x = Math.max(6, Math.min(window.innerWidth - 64, pos.x));
-    const y = Math.max(6, Math.min(window.innerHeight - 64, pos.y));
-    launcher.style.left = x + "px";
-    launcher.style.top = y + "px";
-    launcher.style.right = "auto";
-    launcher.style.bottom = "auto";
+    applyLauncherPosition(pos.x, pos.y, pos.parkedSide || "");
   }
 
   function attachDragging() {
     launcher.addEventListener("pointerdown", event => {
       if (event.button !== 0) return;
+      const wasParked = launcher.classList.contains("parked-left") || launcher.classList.contains("parked-right");
       const rect = launcher.getBoundingClientRect();
-      drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: rect.left, y: rect.top, moved: false };
+      const layoutX = launcher.offsetLeft;
+      const layoutY = launcher.offsetTop;
+      launcher.classList.remove("parked-left", "parked-right");
+      drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: layoutX, y: layoutY, moved: false, wasParked };
       launcher.setPointerCapture(event.pointerId);
     });
     launcher.addEventListener("pointermove", event => {
@@ -712,8 +737,9 @@
       const dy = event.clientY - drag.startY;
       if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true;
       if (!drag.moved) return;
-      const x = Math.max(6, Math.min(window.innerWidth - 52, drag.x + dx));
-      const y = Math.max(6, Math.min(window.innerHeight - 52, drag.y + dy));
+      const size = launcher.offsetWidth || 46;
+      const x = Math.max(6, Math.min(window.innerWidth - size - 6, drag.x + dx));
+      const y = Math.max(6, Math.min(window.innerHeight - size - 6, drag.y + dy));
       launcher.style.left = x + "px";
       launcher.style.top = y + "px";
       launcher.style.right = "auto";
@@ -721,12 +747,19 @@
     });
     launcher.addEventListener("pointerup", async event => {
       if (!drag || drag.id !== event.pointerId) return;
-      const moved = drag.moved;
+      const state = drag;
       drag = null;
-      if (moved) {
-        const rect = launcher.getBoundingClientRect();
-        await GM_setValue(POSITION_KEY, { x: rect.left, y: rect.top });
+      if (state.moved) {
+        const size = launcher.offsetWidth || 46;
+        let x = launcher.offsetLeft;
+        const y = launcher.offsetTop;
+        const edgeDistance = Math.min(x, window.innerWidth - (x + size));
+        const parkedSide = edgeDistance <= 30 ? (x + size / 2 < window.innerWidth / 2 ? "left" : "right") : "";
+        if (parkedSide === "left") x = 0;
+        if (parkedSide === "right") x = window.innerWidth - size;
+        await saveLauncherPosition(x, y, parkedSide);
       } else {
+        if (state.wasParked) await saveLauncherPosition(state.x, state.y, "");
         panel.classList.toggle("open");
         if (panel.classList.contains("open")) checkStatus();
       }
@@ -832,7 +865,7 @@
         <div class="fr-foot">
           <a class="fr-btn fr-secondary" href="${DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">Full dashboard ↗</a>
         </div>
-        <div class="fr-version">FR Financial Manager · 1.1.3 · Drag the FR button or panel header</div>
+        <div class="fr-version">FR Financial Manager · 1.1.4 · Drag to move; dock at either edge to park</div>
       </div>`;
     statusNode = panel.querySelector("#fr-finance-status");
     actionNode = panel.querySelector("#fr-finance-action");
