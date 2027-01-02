@@ -290,6 +290,7 @@
     if (!frame) {
       frame = document.createElement("iframe");
       frame.title = "FR Finance accounting workspace";
+      frame.setAttribute("aria-label", "FR Finance accounting workspace");
       frame.referrerPolicy = "no-referrer";
       frame.src = DASHBOARD_URL + "?embedded=userscript";
       frame.addEventListener("load", () => {
